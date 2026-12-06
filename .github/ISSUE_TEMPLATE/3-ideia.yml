@@ -1,0 +1,11 @@
+name: Ideia ou dúvida
+description: Uma ideia de funcionalidade, uma melhoria ou uma pergunta.
+labels: ["ideia"]
+body:
+  - type: textarea
+    id: ideia
+    attributes:
+      label: Conta aí
+      description: Qual problema do advogado isso resolve? Se mudar escopo, stack ou processo, vira "Proposta de decisão".
+    validations:
+      required: true

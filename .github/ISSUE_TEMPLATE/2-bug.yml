@@ -1,0 +1,17 @@
+name: Algo quebrado
+description: Relatar um erro. Falha de segurança NÃO vem aqui (ver SECURITY.md).
+labels: ["bug"]
+body:
+  - type: textarea
+    id: oque
+    attributes:
+      label: O que aconteceu e o que deveria acontecer
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      description: Passo a passo, com dados inventados (nunca dado real de cliente).
+    validations:
+      required: true
