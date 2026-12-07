@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+:root {
+  --rito-terracota: #e07a5f;
+  --rito-terracota-escuro: #c46247;
+  --rito-grafite: #1c2026;
+  --rito-grafite-topo: #2b313b;
+  --rito-papel: #f7f5f2;
+}
