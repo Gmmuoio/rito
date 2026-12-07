@@ -28,6 +28,10 @@ Detalhes em [CONTRIBUTING.md](CONTRIBUTING.md). Falha de segurança vai em
 particular, ver [SECURITY.md](SECURITY.md). Combinados de convivência:
 [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
 
+## Landing page
+
+Uma landing pronta para usar de base está em [`landing/`](landing/README.md): HTML, CSS e um JS pequeno, sem build. O README dela mostra onde trocar cada coisa.
+
 ## Marca
 
 Mascote, símbolo e cores em [`marca/`](marca/README.md).
