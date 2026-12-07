@@ -27,3 +27,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Banco local de desenvolvimento (api/)
+.banco-local/
+# Sessões do WhatsApp (credenciais)
+.whatsapp-sessoes/

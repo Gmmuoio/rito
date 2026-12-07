@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rito · WhatsApp</title>
+<!-- Tela de TESTE do WhatsApp (servida em /whatsapp só fora de produção). Visual: tema creme + índigo, Space Grotesk,
+     três colunas (categorias, conversas, conversa). Tudo que vem da API entra com textContent. -->
+<style>
+  :root {
+    --fundo: #EEEBE2; --texto: #1B1A24; --cartao: #FFFFFF; --primaria: #4A48D6; --acento: #7C6CF0;
+    --borda: #E4E1D8; --mudo: #EFEDE5; --mudo-texto: #76746c; --sucesso: #2F8F5B; --alerta: #E0992F; --erro: #D6453C;
+    --sombra: 0 1px 3px 0 rgb(27 26 36 / .06), 0 1px 2px -1px rgb(27 26 36 / .05);
+    --raio: .85rem;
+    --fonte: "Space Grotesk", "Segoe UI", system-ui, sans-serif; --mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--fundo); color: var(--texto); font: 14px/1.45 var(--fonte); -webkit-font-smoothing: antialiased; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .oculto { display: none !important; }
+  .mono { font-family: var(--mono); }
+  svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* topo */
+  .topo { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--cartao); border-bottom: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); }
+  .topo h1 { font-size: 15px; margin: 0; letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; }
+  .topo h1 .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--primaria); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+  .topo .espaco { flex: 1; }
+  .topo a { color: var(--mudo-texto); font-size: 12px; text-decoration: none; }
+  .topo a:hover { color: var(--primaria); }
+
+  /* três colunas */
+  .app { display: flex; height: calc(100vh - 52px); border-top: 1px solid color-mix(in srgb, var(--borda) 40%, transparent); overflow: hidden; }
+  .trilho { width: 78px; flex: none; border-right: 1px solid color-mix(in srgb, var(--borda) 70%, transparent); background: rgb(255 255 255 / .4); padding: 4px 0; display: flex; flex-direction: column; }
+  .trilho button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; margin: 2px 4px; border: 0; border-radius: calc(var(--raio) - 2px); background: transparent; color: var(--mudo-texto); }
+  .trilho button svg.ic { width: 20px; height: 20px; }
+  .trilho button span { font-size: 9px; font-weight: 500; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trilho button:hover { background: color-mix(in srgb, var(--mudo) 60%, transparent); }
+  .trilho button.ativo { background: color-mix(in srgb, var(--primaria) 15%, transparent); color: var(--primaria); }
+  .trilho .contagem { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--primaria); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; }
+  .trilho hr { border: 0; height: 1px; background: color-mix(in srgb, var(--borda) 60%, transparent); margin: 4px 12px; }
+
+  .lista { width: 340px; flex: none; display: flex; flex-direction: column; border-right: 1px solid color-mix(in srgb, var(--borda) 70%, transparent); background: rgb(255 255 255 / .4); }
+  .lista-topo { padding: 12px 12px 8px; display: grid; gap: 8px; border-bottom: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); }
+  .situacao { font-size: 10px; color: var(--mudo-texto); display: flex; align-items: center; gap: 6px; }
+  .ponto { width: 6px; height: 6px; border-radius: 999px; background: var(--erro); flex: none; }
+  .ponto.ok { background: var(--sucesso); } .ponto.alerta { background: var(--alerta); }
+  .aviso-con { border-radius: calc(var(--raio) - 2px); border: 1px solid rgb(234 179 8 / .4); background: rgb(234 179 8 / .1); padding: 6px 8px; font-size: 10px; color: #a16207; display: flex; align-items: center; gap: 6px; }
+  .aviso-con button { margin-left: auto; border: 0; background: var(--primaria); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 10px; font-weight: 600; }
+  .segmentos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; border-radius: var(--raio); background: color-mix(in srgb, var(--mudo) 70%, transparent); padding: 2px; }
+  .segmentos button { border: 0; background: transparent; border-radius: calc(var(--raio) - 2px); padding: 4px 8px; font-size: 11px; font-weight: 500; color: var(--mudo-texto); display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .segmentos button.ativo { background: var(--cartao); color: var(--texto); box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+  .segmentos .n { min-width: 16px; height: 14px; border-radius: 999px; font-size: 9px; font-weight: 700; padding: 0 4px; background: color-mix(in srgb, var(--primaria) 20%, transparent); color: var(--primaria); display: grid; place-items: center; }
+  .segmentos button.ativo .n { background: var(--primaria); color: #fff; }
+  .busca { display: flex; align-items: center; gap: 8px; border-radius: calc(var(--raio) - 2px); background: color-mix(in srgb, var(--mudo) 70%, transparent); padding: 0 8px; height: 32px; color: var(--mudo-texto); }
+  .busca input { flex: 1; border: 0; background: transparent; outline: 0; font-size: 12px; color: var(--texto); }
+  .pilulas { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pilula { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; border: 1px solid color-mix(in srgb, var(--borda) 80%, transparent); color: var(--mudo-texto); background: transparent; }
+  .pilula::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+  .pilula.ativo { background: var(--primaria); color: #fff; border-color: var(--primaria); }
+  .conversas { flex: 1; overflow-y: auto; }
+  .item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-left: 2px solid transparent; background: transparent; text-align: left; }
+  .item:hover { background: color-mix(in srgb, var(--mudo) 50%, transparent); }
+  .item.ativo { background: var(--mudo); border-left-color: var(--primaria); }
+  .avatar { width: 40px; height: 40px; border-radius: 999px; flex: none; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--primaria) 10%, transparent); color: var(--primaria); }
+  .avatar.p { width: 36px; height: 36px; }
+  .item .meio { flex: 1; min-width: 0; }
+  .item .l1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .item .nome { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.nao-lida .nome { font-weight: 700; }
+  .item .hora { font-size: 10px; color: var(--mudo-texto); flex: none; display: flex; align-items: center; gap: 4px; }
+  .item.nao-lida .hora { color: var(--primaria); font-weight: 600; }
+  .item.nao-lida .hora::after { content: ""; width: 8px; height: 8px; border-radius: 999px; background: var(--primaria); }
+  .item .l2 { font-size: 12px; color: var(--mudo-texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.nao-lida .l2 { color: rgb(27 26 36 / .8); }
+  .etiquetas { display: flex; gap: 4px; margin-top: 3px; }
+  .etiqueta { font-size: 9px; padding: 0 6px; border-radius: 999px; font-weight: 500; line-height: 16px; }
+  .vazio-lista { padding: 24px 16px; text-align: center; font-size: 12px; color: var(--mudo-texto); }
+
+  /* conversa */
+  .painel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .painel-topo { height: 56px; border-bottom: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); display: flex; align-items: center; gap: 8px; background: rgb(255 255 255 / .4); padding: 0 12px; }
+  .painel-topo .quem { flex: 1; min-width: 0; }
+  .painel-topo .quem b { font-size: 14px; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .painel-topo .quem small { font-size: 10px; color: var(--mudo-texto); }
+  .botao { display: inline-flex; align-items: center; gap: 6px; border-radius: calc(var(--raio) - 2px); padding: 6px 10px; font-size: 12px; font-weight: 500; border: 1px solid var(--borda); background: var(--cartao); }
+  .botao:hover { border-color: var(--primaria); color: var(--primaria); }
+  .botao.primario { background: var(--primaria); border-color: var(--primaria); color: #fff; }
+  .botao.primario:hover { color: #fff; filter: brightness(1.08); }
+  .botao.fantasma { border-color: transparent; background: transparent; }
+  .botao.perigo { color: var(--erro); }
+  .botao:disabled { opacity: .5; cursor: not-allowed; }
+  .mensagens { flex: 1; overflow-y: auto; background: color-mix(in srgb, var(--mudo) 15%, var(--fundo)); }
+  .mensagens .dentro { padding: 16px 24px; max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+  .dia { align-self: center; margin: 12px 0; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; font-weight: 500; background: var(--cartao); border: 1px solid color-mix(in srgb, var(--borda) 50%, transparent); border-radius: 999px; padding: 2px 12px; color: var(--mudo-texto); }
+  .msg { display: flex; flex-direction: column; max-width: 65%; gap: 2px; align-items: flex-start; }
+  .msg.saida { margin-left: auto; align-items: flex-end; }
+  .msg .autor { font-size: 11px; font-weight: 600; padding: 0 8px; color: var(--acento); }
+  .bolha { border-radius: 1rem; padding: 8px 12px; box-shadow: 0 1px 2px rgb(0 0 0 / .05); font-size: 14px; white-space: pre-wrap; word-break: break-word; background: var(--cartao); border: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); border-bottom-left-radius: .375rem; }
+  .msg.saida .bolha { background: color-mix(in srgb, var(--primaria) 20%, white); border-color: color-mix(in srgb, var(--primaria) 30%, transparent); border-bottom-left-radius: 1rem; border-bottom-right-radius: .375rem; }
+  .bolha .meta { display: flex; align-items: center; gap: 2px; justify-content: flex-end; margin-top: 2px; font-size: 9px; color: rgb(118 116 108 / .8); }
+  .bolha .meta svg.ic { width: 12px; height: 12px; color: rgb(47 143 91 / .7); }
+  .bolha.falhou { border-color: var(--erro); }
+  .bolha.falhou .meta { color: var(--erro); }
+  .compositor { border-top: 1px solid color-mix(in srgb, var(--borda) 60%, transparent); background: rgb(255 255 255 / .4); padding: 12px; display: flex; align-items: flex-end; gap: 8px; }
+  .compositor textarea { flex: 1; resize: none; border-radius: 1rem; border: 1px solid color-mix(in srgb, var(--borda) 80%, transparent); background: var(--fundo); padding: 10px 16px; font-size: 14px; max-height: 128px; min-height: 44px; outline: 0; }
+  .compositor textarea:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primaria) 30%, transparent); }
+  .redondo { width: 44px; height: 44px; border-radius: 999px; border: 0; display: grid; place-items: center; flex: none; }
+  .redondo.primario { background: var(--primaria); color: #fff; }
+  .redondo.fantasma { background: transparent; color: var(--mudo-texto); }
+  .redondo.fantasma.ativo { background: color-mix(in srgb, var(--alerta) 18%, transparent); color: #9a6212; }
+  .simulando { font-size: 10px; color: #9a6212; padding: 0 12px 8px; background: rgb(255 255 255 / .4); }
+  .vazio-painel { flex: 1; display: grid; place-items: center; text-align: center; color: var(--mudo-texto); font-size: 14px; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--mudo) 30%, transparent), transparent 70%); }
+  .vazio-painel svg.ic { width: 64px; height: 64px; opacity: .2; display: block; margin: 0 auto 12px; stroke-width: 1.5; }
+
+  /* ajustes */
+  .ajustes { flex: 1; overflow-y: auto; padding: 20px; }
+  .ajustes .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; max-width: 1200px; }
+  .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 1rem; box-shadow: var(--sombra); padding: 16px; }
+  .cartao h2 { font-size: 15px; margin: 0 0 12px; letter-spacing: -.02em; display: flex; align-items: center; gap: 8px; }
+  .cartao.ok { border-color: rgb(47 143 91 / .4); background: rgb(47 143 91 / .05); }
+  .cartao.alerta { border-color: rgb(224 153 47 / .4); background: rgb(224 153 47 / .05); }
+  .cartao.erro { border-color: rgb(214 69 60 / .4); background: rgb(214 69 60 / .05); }
+  .estado { display: flex; align-items: center; gap: 12px; }
+  .estado svg.ic { width: 20px; height: 20px; }
+  .estado b { font-size: 14px; font-weight: 600; display: block; }
+  .estado small { font-size: 12px; color: var(--mudo-texto); }
+  .qr { margin: 12px 0; background: #fff; border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px; width: 220px; }
+  .qr img { width: 200px; height: 200px; display: block; }
+  .codigo { font-family: var(--mono); font-size: 26px; font-weight: 700; letter-spacing: .12em; background: var(--mudo); border-radius: var(--raio); padding: 10px 14px; text-align: center; margin: 8px 0; user-select: all; }
+  .alerta-box { border-radius: var(--raio); border: 1px solid rgb(224 153 47 / .4); background: rgb(224 153 47 / .08); padding: 8px 10px; font-size: 11px; color: #7a4d0e; }
+  .acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .nota { font-size: 11px; color: var(--mudo-texto); border-top: 1px solid var(--borda); padding-top: 8px; margin-top: 12px; }
+  .provedores { display: grid; gap: 6px; }
+  .provedor { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borda); border-radius: var(--raio); padding: 10px; background: var(--cartao); cursor: pointer; }
+  .provedor:hover { border-color: color-mix(in srgb, var(--primaria) 50%, var(--borda)); }
+  .provedor.ativo { border-color: var(--primaria); background: color-mix(in srgb, var(--primaria) 6%, white); }
+  .provedor input { margin-top: 3px; accent-color: var(--primaria); }
+  .provedor b { font-size: 13px; font-weight: 600; display: block; }
+  .provedor small { font-size: 11px; color: var(--mudo-texto); }
+  .tag { display: inline-flex; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
+  .tag.verde { background: rgb(47 143 91 / .12); color: var(--sucesso); }
+  .tag.ambar { background: rgb(224 153 47 / .15); color: #9a6212; }
+  .campo { display: grid; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--mudo-texto); }
+  .campo input, .campo select { border: 1px solid var(--borda); border-radius: calc(var(--raio) - 4px); padding: 7px 10px; background: var(--fundo); color: var(--texto); font-size: 13px; outline: 0; }
+  .campo input:focus, .campo select:focus { border-color: var(--primaria); }
+  .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .linha input[type=number], .linha input.hora { width: 64px; border: 1px solid var(--borda); border-radius: 6px; padding: 4px 6px; background: var(--fundo); }
+  .checagem { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; margin-top: 10px; }
+  .checagem input { accent-color: var(--primaria); margin-top: 2px; }
+  .resultado { margin-top: 10px; font-size: 12px; border-radius: var(--raio); padding: 10px; background: var(--mudo); white-space: pre-wrap; }
+  .resultado.ok { background: rgb(47 143 91 / .08); color: #1f6b43; }
+  .resultado.erro { background: rgb(214 69 60 / .08); color: #a5322b; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { text-align: left; padding: 6px; border-top: 1px solid var(--borda); vertical-align: top; }
+  th { color: var(--mudo-texto); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+  .girando { animation: girar 1s linear infinite; } @keyframes girar { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--texto); color: #fff; padding: 8px 14px; border-radius: 999px; font-size: 12px; box-shadow: var(--sombra); }
+
+  /* telas estreitas: uma coluna por vez */
+  @media (max-width: 900px) {
+    .lista { width: 100%; } .app.com-conversa .lista { display: none; } .app:not(.com-conversa) .painel { display: none; }
+    .trilho { width: 60px; } .msg { max-width: 85%; } .voltar-lista { display: inline-flex !important; }
+  }
+  .voltar-lista { display: none; }
+</style>
+</head>
+<body>
+<header class="topo">
+  <h1><span class="logo">R</span> WhatsApp do escritório</h1>
+  <span id="quem" class="situacao"></span>
+  <div class="espaco"></div>
+  <a href="/">← painel de teste</a>
+</header>
+
+<div id="entrar" class="vazio-painel oculto" style="height:calc(100vh - 52px)">
+  <div><svg class="ic" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg>
+  Entre no <a href="/">painel de teste</a> primeiro (a sessão vale para esta tela).</div>
+</div>
+
+<div id="app" class="app oculto">
+  <nav class="trilho" id="trilho">
+    <button data-vista="conversas" data-filtro="todas" class="ativo"><svg class="ic" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg><span>Conversas</span><i class="contagem oculto" id="n-todas"></i></button>
+    <button data-vista="conversas" data-filtro="aguardando"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Esperando</span><i class="contagem oculto" id="n-aguardando"></i></button>
+    <hr>
+    <button data-vista="ajustes"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Ajustes</span><i class="contagem oculto" id="n-ajustes">!</i></button>
+  </nav>
+
+  <!-- lista de conversas -->
+  <section class="lista" id="col-lista">
+    <div class="lista-topo">
+      <div id="situacao"></div>
+      <div class="segmentos" id="segmentos">
+        <button data-seg="tudo" class="ativo">Tudo <i class="n" id="s-tudo">0</i></button>
+        <button data-seg="clientes">Clientes <i class="n" id="s-clientes">0</i></button>
+        <button data-seg="leads">Leads <i class="n" id="s-leads">0</i></button>
+      </div>
+      <label class="busca"><svg class="ic" viewBox="0 0 24 24" style="width:14px;height:14px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="busca" placeholder="Buscar conversa..."></label>
+      <div class="pilulas">
+        <button class="pilula" id="p-equipe">Esperando equipe</button>
+        <button class="pilula" id="p-nova" title="Simular um cliente escrevendo (só no simulador)">Nova conversa simulada</button>
+      </div>
+    </div>
+    <div class="conversas" id="conversas"></div>
+  </section>
+
+  <!-- conversa -->
+  <section class="painel" id="col-painel">
+    <div class="vazio-painel" id="sem-conversa"><div><svg class="ic" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg>Selecione uma conversa pra começar</div></div>
+    <div id="conversa" class="oculto" style="display:flex;flex-direction:column;flex:1;min-height:0">
+      <div class="painel-topo">
+        <button class="botao fantasma voltar-lista" id="voltar">←</button>
+        <div class="avatar p" id="c-avatar"></div>
+        <div class="quem"><b id="c-nome"></b><small id="c-sub"></small></div>
+        <button class="botao" id="c-assistente"></button>
+      </div>
+      <div class="mensagens" id="mensagens"><div class="dentro" id="msgs"></div></div>
+      <div class="simulando oculto" id="simulando">Modo simulador: o que você digitar chega como se o CLIENTE tivesse escrito.</div>
+      <div class="compositor">
+        <button class="redondo fantasma" id="b-simular" title="Escrever como o cliente (simulador)"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
+        <textarea id="texto" rows="1" placeholder="Responder como equipe…"></textarea>
+        <button class="redondo primario" id="b-enviar" title="Enviar"><svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ajustes -->
+  <section class="ajustes oculto" id="col-ajustes">
+    <div class="grade">
+      <div class="cartao" id="cartao-con">
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:var(--sucesso)"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.9A8 8 0 1 1 21 12z"/></svg> Conexão</h2>
+        <div class="estado" id="con-estado"></div>
+        <div class="qr oculto" id="con-qr"><img alt="QR code para conectar o WhatsApp"></div>
+        <div class="acoes">
+          <button class="botao primario" id="con-conectar">Conectar com QR code</button>
+          <button class="botao fantasma perigo" id="con-sair">Desconectar</button>
+        </div>
+        <label class="checagem"><input type="checkbox" id="con-ia"> O assistente responde os clientes automaticamente</label>
+        <div class="nota" id="con-nota"></div>
+      </div>
+
+      <div class="cartao" id="cartao-integ">
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:var(--primaria)"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg> Integração com o painel</h2>
+        <div class="nota" style="border:0;margin:0;padding:0">Com o número conectado no painel do escritório (WAHA), o painel usa esta chave para repassar as mensagens ao Rito e buscar o que enviar. A chave aparece uma vez.</div>
+        <div id="integ-lista" style="margin-top:8px"></div>
+        <div class="acoes"><button class="botao primario" id="integ-criar">Gerar chave</button></div>
+        <div class="resultado oculto" id="integ-nova"></div>
+      </div>
+
+      <div class="cartao" id="cartao-ia">
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:var(--acento)"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg> Assistente com IA</h2>
+        <div class="provedores" id="ia-provedores"></div>
+        <label class="campo">Modelo<input id="ia-modelo" class="mono" placeholder="padrão do provedor"></label>
+        <div class="oculto" id="ia-conta" style="margin-top:10px"></div>
+        <label class="campo" id="ia-campo-chave">Chave de API <span id="ia-chave-atual" class="mono"></span><input id="ia-chave" type="password" autocomplete="off" placeholder="cole a chave para trocar"></label>
+        <label class="checagem oculto" id="ia-campo-aceite"><input type="checkbox" id="ia-aceite"> <span>Autorizo enviar ao provedor o resumo do processo (número, tribunal, datas e andamentos). <b>O nome do cliente não é enviado.</b></span></label>
+        <div class="acoes">
+          <button class="botao primario" id="ia-salvar">Salvar</button>
+          <button class="botao" id="ia-testar" title="Testa a IA já salva, com um processo fictício">Testar a IA salva</button>
+        </div>
+        <div class="resultado oculto" id="ia-resultado"></div>
+        <div class="nota">A IA só reescreve em linguagem simples um resumo montado com os dados do DataJud e do DJEN. Se ela inventar data, prazo ou valor, ou tirar o número do processo, o cliente recebe o texto original.</div>
+      </div>
+
+      <div class="cartao">
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:var(--primaria)"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg> Secretaria</h2>
+        <label class="campo">Quem pode consultar o processo pelo WhatsApp
+          <select id="sec-consulta"><option value="alguns">Só alguns (o advogado libera processo por processo)</option><option value="todos">Todos os clientes</option><option value="nenhum">Nenhum</option></select></label>
+        <div class="linha" style="margin-top:10px"><input type="checkbox" id="sec-conf"> Confirmar atendimento <input type="number" id="sec-conf-h" min="1" max="168"> h antes</div>
+        <div class="linha" style="margin-top:6px"><input type="checkbox" id="sec-aud"> Instruções da audiência <input type="number" id="sec-aud-h" min="1" max="168"> h antes</div>
+        <div class="linha" style="margin-top:6px">Lembretes entre <input class="hora" id="sec-jan-ini"> e <input class="hora" id="sec-jan-fim"></div>
+        <div class="linha" style="margin-top:6px">Expediente <input class="hora" id="sec-exp-ini"> às <input class="hora" id="sec-exp-fim"> · pausa após a equipe <input type="number" id="sec-pausa" min="0" max="72"> h</div>
+        <div class="acoes"><button class="botao primario" id="sec-salvar">Salvar</button></div>
+      </div>
+
+      <div class="cartao">
+        <h2><svg class="ic" viewBox="0 0 24 24" style="color:var(--alerta)"><path d="M4 6h16M4 12h16M4 18h10"/></svg> Fila de lembretes</h2>
+        <div id="fila"></div>
+        <div class="acoes"><button class="botao" id="fila-enviar">Enviar fila agora (teste)</button></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="toast" class="oculto"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...filhos) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v);
+  }
+  for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f instanceof Node ? f : String(f));
+  return e;
+};
+const svg = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.innerHTML = d; return s; }; // só desenhos fixos daqui
+const ICONE = {
+  ok: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+  erro: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>', carregando: '<path d="M21 12a9 9 0 1 1-6.2-8.6"/>', lido: '<path d="m2 12 5 5L17 7M12 16l1 1 9-10"/>',
+};
+async function api(metodo, caminho, corpo) {
+  const op = { method: metodo, credentials: 'same-origin', headers: {} };
+  if (metodo !== 'GET') { op.headers['Content-Type'] = 'application/json'; op.body = JSON.stringify(corpo || {}); }
+  try { const r = await fetch(caminho, op); const t = await r.text(); return { ok: r.ok, status: r.status, dados: t ? JSON.parse(t) : null }; }
+  catch (e) { return { ok: false, status: 0, dados: { erro: 'Sem conexão com a API.' } }; }
+}
+let toastT;
+const toast = (t) => { $('#toast').textContent = t; $('#toast').classList.remove('oculto'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.add('oculto'), 3000); };
+const iniciais = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+const hora = (v) => new Date(v).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function relativo(v) {
+  if (!v) return '';
+  const m = Math.round((Date.now() - new Date(v)) / 60000);
+  if (m < 1) return 'agora'; if (m < 60) return `${m} min`; if (m < 1440) return hora(v);
+  return new Date(v).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+const diaDe = (v) => {
+  const d = new Date(v), hoje = new Date(); const ontem = new Date(Date.now() - 86400000);
+  if (d.toDateString() === hoje.toDateString()) return 'hoje'; if (d.toDateString() === ontem.toDateString()) return 'ontem';
+  return d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+};
+const fone = (n) => { const d = String(n || ''); return d.length >= 12 ? `+${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, -4)}-${d.slice(-4)}` : d; };
+
+// ---------- estado ----------
+let eu = null, conexao = null, conversas = [], aberta = null, filtro = 'todas', segmento = 'tudo', soEquipe = false, simulando = false, iaInfo = null;
+
+async function iniciar() {
+  const r = await api('GET', '/api/eu');
+  if (!r.ok) { $('#entrar').classList.remove('oculto'); return; }
+  eu = r.dados; const u = eu.usuario || eu;
+  $('#quem').textContent = `${u.nome || ''} · ${eu.escritorio?.nome || eu.conta?.nome || ''}`;
+  $('#app').classList.remove('oculto');
+  await Promise.all([carregarConexao(), carregarConversas()]);
+  setInterval(() => { if (!document.hidden) { carregarConversas(); if (aberta) abrir(aberta, { silencioso: true }); } }, 5000);
+  setInterval(() => { if (!document.hidden && !qrTimer) carregarConexao(); }, 15000);
+}
+
+// ---------- conexão ----------
+async function carregarConexao() {
+  const r = await api('GET', '/api/whatsapp'); if (!r.ok) return;
+  conexao = r.dados.conexao;
+  $('#con-ia').checked = r.dados.assistente.ligado;
+  desenharConexao(conexao);
+}
+function desenharConexao(c) {
+  const sit = $('#situacao');
+  if (c.conectado) sit.replaceChildren(el('div', { class: 'situacao' }, el('span', { class: 'ponto ok' }), 'Conectado · ', el('span', { class: 'mono' }, fone(c.numero)), c.provedor === 'simulador' ? ' · simulador' : ''));
+  else sit.replaceChildren(el('div', { class: 'aviso-con' }, el('span', { class: 'ponto alerta' }), c.situacao === 'aguardando_qr' ? 'Aguardando a leitura do QR code' : 'WhatsApp desconectado', el('button', { onclick: () => irPara('ajustes') }, 'Conectar')));
+  $('#n-ajustes').classList.toggle('oculto', c.conectado);
+  const cartao = $('#cartao-con');
+  cartao.className = 'cartao ' + (c.conectado ? 'ok' : c.situacao === 'aguardando_qr' || c.situacao === 'conectando' ? 'alerta' : c.erro ? 'erro' : '');
+  const [ic, cor, titulo] = c.conectado ? ['ok', 'var(--sucesso)', 'Conectado'] : c.situacao === 'aguardando_qr' ? ['carregando', 'var(--alerta)', 'Escaneie o QR code no celular'] : c.situacao === 'conectando' ? ['carregando', 'var(--alerta)', 'Conectando…'] : c.erro ? ['erro', 'var(--erro)', 'Desconectado'] : ['erro', 'var(--mudo-texto)', 'Não conectado'];
+  const i = svg(ICONE[ic]); i.style.color = cor; if (ic === 'carregando') i.classList.add('girando');
+  $('#con-estado').replaceChildren(i, el('div', {}, el('b', {}, titulo),
+    el('small', {}, c.conectado ? el('span', { class: 'mono' }, fone(c.numero)) : '', c.conectado && c.nome ? ` · ${c.nome}` : '', !c.conectado && c.erro ? c.erro : '')));
+  $('#con-qr').classList.toggle('oculto', !c.qr_png);
+  if (c.qr_png) $('#con-qr img').src = c.qr_png;
+  $('#con-conectar').disabled = c.conectado; $('#con-sair').disabled = !c.conectado;
+  const peloPainel = c.provedor === 'painel';
+  $('#con-conectar').classList.toggle('oculto', peloPainel); $('#con-sair').classList.toggle('oculto', peloPainel);
+  $('#con-nota').textContent = c.aviso || '';
+}
+let qrTimer = null;
+$('#con-conectar').onclick = async () => {
+  const r = await api('POST', '/api/whatsapp/qr/iniciar');
+  if (!r.ok) return toast(r.dados?.erro || 'Não foi possível gerar o QR.');
+  desenharConexao(r.dados);
+  clearInterval(qrTimer); qrTimer = null;
+  if (r.dados.status === 'ja_conectado') return carregarConexao();
+  // igual ao fluxo de login: consulta a cada 2 s até o celular escanear
+  qrTimer = setInterval(async () => {
+    const c = await api('POST', '/api/whatsapp/qr/consultar'); if (!c.ok) return;
+    desenharConexao(c.dados);
+    if (['conectado', 'expirado', 'erro'].includes(c.dados.status)) { clearInterval(qrTimer); qrTimer = null; if (c.dados.status === 'conectado') toast('WhatsApp conectado'); carregarConexao(); }
+  }, 2000);
+};
+$('#con-sair').onclick = async () => { if (!confirm('Desconectar o WhatsApp do escritório?')) return; const r = await api('POST', '/api/whatsapp/sair'); if (r.ok) desenharConexao(r.dados); };
+$('#con-ia').onchange = async (e) => { const r = await api('PATCH', '/api/whatsapp', { ia_ligada: e.target.checked }); toast(r.ok ? (e.target.checked ? 'Assistente ligado' : 'Assistente desligado') : r.dados?.erro); };
+
+// ---------- conversas ----------
+async function carregarConversas() {
+  const r = await api('GET', '/api/whatsapp/conversas'); if (!r.ok) return;
+  conversas = r.dados.conversas || [];
+  const esperando = conversas.filter((c) => c.aguardando_equipe_desde).length;
+  const n = (id, v) => { $(id).textContent = v; $(id).classList.toggle('oculto', !v); };
+  n('#n-aguardando', esperando);
+  $('#s-tudo').textContent = conversas.length; $('#s-clientes').textContent = conversas.filter((c) => c.cliente_id).length; $('#s-leads').textContent = conversas.filter((c) => !c.cliente_id).length;
+  desenharLista();
+}
+function desenharLista() {
+  const q = $('#busca').value.trim().toLowerCase();
+  const lista = conversas.filter((c) => (filtro !== 'aguardando' && !soEquipe) || c.aguardando_equipe_desde)
+    .filter((c) => segmento === 'tudo' || (segmento === 'clientes' ? c.cliente_id : !c.cliente_id))
+    .filter((c) => !q || `${c.cliente_nome || ''} ${c.nome || ''} ${c.numero || ''} ${c.ultima_mensagem || ''}`.toLowerCase().includes(q));
+  if (!lista.length) return $('#conversas').replaceChildren(el('div', { class: 'vazio-lista' }, conversas.length ? 'Nada com esse filtro.' : 'Nenhuma conversa ainda. Use "Nova conversa simulada" para testar.'));
+  $('#conversas').replaceChildren(...lista.map((c) => {
+    const nome = c.cliente_nome || c.nome || fone(c.numero) || 'Contato';
+    const naoLida = !!c.aguardando_equipe_desde;
+    const etiquetas = [
+      c.cliente_id ? ['cliente', '#4A48D6'] : ['lead', '#E0992F'],
+      c.cliente_id && !c.whatsapp_autorizado ? ['sem aceite', '#76746c'] : null,
+      c.aguardando_equipe_desde ? ['esperando equipe', '#D6453C'] : null,
+      c.ia_pausada ? ['com a equipe', '#2F8F5B'] : null,
+    ].filter(Boolean);
+    return el('button', { class: `item${aberta === c.id ? ' ativo' : ''}${naoLida ? ' nao-lida' : ''}`, onclick: () => abrir(c.id) },
+      el('div', { class: 'avatar' }, iniciais(nome)),
+      el('div', { class: 'meio' },
+        el('div', { class: 'l1' }, el('span', { class: 'nome' }, nome), el('span', { class: 'hora' }, relativo(c.ultima_entrada_em || c.ultima_saida_em))),
+        el('div', { class: 'l2' }, c.ultima_mensagem || ''),
+        el('div', { class: 'etiquetas' }, ...etiquetas.map(([t, cor]) => el('span', { class: 'etiqueta', style: `background:${cor}20;color:${cor}` }, t)))));
+  }));
+}
+// *negrito* e _itálico_ como no WhatsApp (monta nós de texto: nada de HTML vindo da mensagem)
+const formatar = (t) => String(t || '').split(/(\*[^*\n]+\*|_[^_\n]+_)/g).filter(Boolean)
+  .map((p) => (/^\*[^*\n]+\*$/.test(p) ? el('b', {}, p.slice(1, -1)) : /^_[^_\n]+_$/.test(p) ? el('i', {}, p.slice(1, -1)) : document.createTextNode(p)));
+const AUTOR = { contato: null, ia: 'Assistente (IA)', modelo: 'Assistente', sistema: 'Assistente', equipe: 'Equipe' };
+async function abrir(id, { silencioso = false } = {}) {
+  const r = await api('GET', `/api/whatsapp/conversas/${id}`);
+  if (!r.ok) { if (!silencioso) toast(r.dados?.erro); return; }
+  const mudou = aberta !== id; aberta = id;
+  const { conversa: c, mensagens } = r.dados;
+  const nome = c.cliente_nome || c.nome || fone(c.numero) || 'Contato';
+  $('#sem-conversa').classList.add('oculto'); $('#conversa').classList.remove('oculto'); $('#app').classList.add('com-conversa');
+  $('#c-avatar').textContent = iniciais(nome); $('#c-nome').textContent = nome;
+  $('#c-sub').replaceChildren(el('span', { class: 'mono' }, fone(c.numero)), ' · ', c.cliente_id ? (c.whatsapp_autorizado ? 'cliente (autorizou lembretes)' : 'cliente (sem aceite de lembretes)') : 'lead (não é cliente)');
+  $('#c-assistente').textContent = c.ia_pausada ? 'Religar assistente' : 'Equipe assume';
+  $('#c-assistente').onclick = async () => { await api('POST', `/api/whatsapp/conversas/${id}/assistente`, { ligado: c.ia_pausada }); abrir(id); carregarConversas(); };
+  const caixa = $('#mensagens'); const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 60;
+  let ultimoDia = null; const filhos = [];
+  for (const m of mensagens) {
+    const dia = diaDe(m.criado_em);
+    if (dia !== ultimoDia) { filhos.push(el('div', { class: 'dia' }, dia)); ultimoDia = dia; }
+    const saida = m.direcao === 'saida';
+    filhos.push(el('div', { class: `msg ${saida ? 'saida' : 'entrada'}` },
+      saida && AUTOR[m.autor] ? el('span', { class: 'autor' }, AUTOR[m.autor]) : '',
+      el('div', { class: `bolha${m.erro ? ' falhou' : ''}` }, ...formatar(m.texto),
+        el('div', { class: 'meta' }, hora(m.criado_em), m.erro ? ` · não enviada: ${m.erro}` : '', saida && !m.erro ? svg(ICONE.lido) : ''))));
+  }
+  $('#msgs').replaceChildren(...filhos);
+  if (mudou || noFim) caixa.scrollTop = caixa.scrollHeight;
+  if (mudou) desenharLista();
+}
+$('#voltar').onclick = () => { $('#app').classList.remove('com-conversa'); };
+async function enviar() {
+  const t = $('#texto').value.trim(); if (!t || !aberta) return;
+  const c = conversas.find((x) => x.id === aberta);
+  const r = simulando
+    ? await api('POST', '/api/whatsapp/simulador/mensagem', { numero: String(c?.numero || '').slice(2), texto: t })
+    : await api('POST', `/api/whatsapp/conversas/${aberta}/responder`, { texto: t });
+  if (!r.ok) return toast(r.dados?.erro || 'Não enviou.');
+  $('#texto').value = ''; autoAltura();
+  await abrir(aberta); carregarConversas();
+}
+$('#b-enviar').onclick = enviar;
+$('#texto').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); } });
+const autoAltura = () => { const t = $('#texto'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 128) + 'px'; };
+$('#texto').addEventListener('input', autoAltura);
+$('#b-simular').onclick = () => {
+  if (conexao?.provedor !== 'simulador') return toast('Só no modo simulador.');
+  simulando = !simulando;
+  $('#b-simular').classList.toggle('ativo', simulando); $('#simulando').classList.toggle('oculto', !simulando);
+  $('#texto').placeholder = simulando ? 'Escrever como o cliente…' : 'Responder como equipe…';
+};
+$('#p-nova').onclick = async () => {
+  if (conexao?.provedor !== 'simulador') return toast('Só no modo simulador.');
+  const numero = prompt('Telefone do contato (DDD + número). Use o de um cliente cadastrado para testar o assistente:', '11900000000'); if (!numero) return;
+  const texto = prompt('Primeira mensagem:', 'oi'); if (!texto) return;
+  const r = await api('POST', '/api/whatsapp/simulador/mensagem', { numero, texto, nome: 'Contato de teste' });
+  if (!r.ok) return toast(r.dados?.erro);
+  await carregarConversas();
+  const c = conversas.find((x) => String(x.numero || '').endsWith(numero.replace(/\D/g, '').slice(-8)));
+  if (c) abrir(c.id);
+};
+$('#p-equipe').onclick = () => { soEquipe = !soEquipe; $('#p-equipe').classList.toggle('ativo', soEquipe); desenharLista(); };
+$('#busca').addEventListener('input', desenharLista);
+document.querySelectorAll('#segmentos button').forEach((b) => b.onclick = () => {
+  segmento = b.dataset.seg; document.querySelectorAll('#segmentos button').forEach((x) => x.classList.toggle('ativo', x === b)); desenharLista();
+});
+
+// ---------- navegação ----------
+function irPara(vista, f) {
+  document.querySelectorAll('#trilho button').forEach((b) => b.classList.toggle('ativo', b.dataset.vista === vista && (!f || b.dataset.filtro === f)));
+  const ajustes = vista === 'ajustes';
+  $('#col-lista').classList.toggle('oculto', ajustes); $('#col-painel').classList.toggle('oculto', ajustes); $('#col-ajustes').classList.toggle('oculto', !ajustes);
+  if (ajustes) { carregarConexao(); carregarIa(); carregarSecretaria(); carregarFila(); carregarIntegracoes(); }
+  else { filtro = f || 'todas'; desenharLista(); }
+}
+document.querySelectorAll('#trilho button').forEach((b) => b.onclick = () => irPara(b.dataset.vista, b.dataset.filtro));
+
+// ---------- IA ----------
+async function carregarIa() {
+  const r = await api('GET', '/api/whatsapp/ia'); if (!r.ok) return;
+  iaInfo = r.dados; desenharIa(iaInfo.ia.provedor);
+}
+function desenharIa(escolhido) {
+  const { ia, provedores } = iaInfo;
+  const TAG = { chatgpt_conta: ['experimental', 'ambar'], ollama: ['grátis · no servidor', 'verde'], nenhum: ['grátis', 'verde'], gemini: ['plano gratuito', 'ambar'], claude: ['pago', 'ambar'], openai: ['pago', 'ambar'] };
+  $('#ia-provedores').replaceChildren(...['ollama', 'claude', 'openai', 'gemini', 'chatgpt_conta', 'nenhum'].filter((k) => provedores[k]).map((k) => {
+    const p = provedores[k];
+    return el('label', { class: `provedor${k === escolhido ? ' ativo' : ''}` },
+      el('input', { type: 'radio', name: 'prov', value: k, checked: k === escolhido ? '' : null, onchange: () => desenharIa(k) }),
+      el('div', {}, el('b', {}, p.nome, el('span', { class: `tag ${TAG[k][1]}` }, TAG[k][0])), el('small', {}, p.custo)));
+  }));
+  const p = provedores[escolhido]; const mesmo = escolhido === ia.provedor;
+  $('#ia-modelo').value = mesmo ? ia.modelo : ''; $('#ia-modelo').placeholder = p.modelo || '—';
+  $('#ia-modelo').disabled = escolhido === 'nenhum';
+  $('#ia-campo-chave').classList.toggle('oculto', !p.chave);
+  $('#ia-chave-atual').textContent = mesmo && ia.chave ? `(atual: ${ia.chave})` : '(nenhuma)';
+  $('#ia-chave').value = '';
+  $('#ia-campo-aceite').classList.toggle('oculto', !p.nuvem);
+  $('#ia-conta').classList.toggle('oculto', !p.conta);
+  if (p.conta) desenharConta(); else clearInterval(contaTimer);
+  $('#ia-aceite').checked = mesmo && ia.aceite_nuvem;
+  if (p.chave && !iaInfo.pode_guardar_chave) $('#ia-chave').placeholder = 'servidor sem RITO_CHAVE_SEGREDOS: use a chave do .env';
+}
+// ---------- ChatGPT com a conta (experimental): código de dispositivo ----------
+let contaTimer = null;
+async function desenharConta(login) {
+  const r = await api('GET', '/api/whatsapp/ia/conta'); if (!r.ok) return;
+  const { conta } = r.dados; login = login || r.dados.login;
+  const caixa = $('#ia-conta');
+  const aviso = el('div', { class: 'alerta-box' }, 'Experimental: usa a sua assinatura do ChatGPT pelo login do aplicativo Codex. Não é oficial para outros apps: pode parar de funcionar e a OpenAI pode bloquear a conta. O resumo do processo passa pela sua conta pessoal.');
+  if (conta) {
+    clearInterval(contaTimer);
+    const sel = el('select', { id: 'ia-conta-modelo', style: 'margin-left:6px' }, el('option', {}, 'carregando…'));
+    caixa.replaceChildren(aviso, el('div', { class: 'estado', style: 'margin-top:10px' }, (() => { const i = svg(ICONE.ok); i.style.color = 'var(--sucesso)'; return i; })(),
+      el('div', {}, el('b', {}, 'Conta conectada'), el('small', {}, conta.email || '', conta.plano ? ` · plano ${conta.plano}` : ''))),
+      el('div', { class: 'linha', style: 'margin-top:8px' }, 'Modelo da conta:', sel),
+      el('div', { class: 'acoes' }, el('button', { class: 'botao fantasma perigo', onclick: async () => { if (!confirm('Sair da conta do ChatGPT? Os tokens são apagados.')) return; await api('POST', '/api/whatsapp/ia/conta/sair'); toast('Conta desconectada'); carregarIa(); } }, 'Sair da conta')));
+    const m = await api('GET', '/api/whatsapp/ia/conta/modelos');
+    const lista = m.dados?.modelos || [];
+    sel.replaceChildren(...(lista.length ? lista : [iaInfo.ia.modelo || 'gpt-5']).map((x) => el('option', { value: x }, x)));
+    if (lista.includes(iaInfo.ia.modelo)) sel.value = iaInfo.ia.modelo;
+    sel.onchange = () => { $('#ia-modelo').value = sel.value; };
+    $('#ia-modelo').value = sel.value;
+    return;
+  }
+  if (login?.situacao === 'aguardando') {
+    caixa.replaceChildren(aviso, el('div', { style: 'font-size:12px;margin-top:10px' }, '1. Abra ', el('a', { href: login.url, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--primaria);font-weight:600' }, 'auth.openai.com/codex/device'), ' e entre na sua conta do ChatGPT.'),
+      el('div', { style: 'font-size:12px;margin-top:4px' }, '2. Digite este código:'), el('div', { class: 'codigo' }, login.codigo),
+      el('div', { class: 'situacao' }, (() => { const i = svg(ICONE.carregando); i.classList.add('girando'); return i; })(), 'Aguardando você aprovar… (vale 15 min)'));
+    clearInterval(contaTimer);
+    contaTimer = setInterval(async () => {
+      const x = await api('GET', '/api/whatsapp/ia/conta'); if (!x.ok) return;
+      if (x.dados.conta || x.dados.login.situacao !== 'aguardando') { clearInterval(contaTimer); if (x.dados.conta) toast('Conta do ChatGPT conectada'); desenharConta(x.dados.login); }
+    }, 3000);
+    return;
+  }
+  caixa.replaceChildren(aviso,
+    login?.situacao === 'erro' || login?.situacao === 'expirado' ? el('div', { class: 'resultado erro' }, login.situacao === 'expirado' ? 'O código expirou. Gere outro.' : login.erro) : '',
+    el('div', { class: 'acoes' }, el('button', { class: 'botao primario', onclick: async () => {
+      const x = await api('POST', '/api/whatsapp/ia/conta/entrar');
+      if (!x.ok) return toast(x.dados?.erro || 'Não foi possível iniciar o login.');
+      desenharConta(x.dados.login);
+    } }, 'Entrar com a conta do ChatGPT')));
+}
+
+$('#ia-salvar').onclick = async () => {
+  const provedor = document.querySelector('input[name=prov]:checked')?.value; if (!provedor) return;
+  const corpo = { provedor, modelo: $('#ia-modelo').value.trim() };
+  if ($('#ia-chave').value.trim()) corpo.chave = $('#ia-chave').value.trim();
+  if (iaInfo.provedores[provedor].nuvem) corpo.aceite_nuvem = $('#ia-aceite').checked;
+  // trocar de provedor primeiro (apaga a chave do anterior), depois o resto
+  if (provedor !== iaInfo.ia.provedor) { const r0 = await api('PATCH', '/api/whatsapp/ia', { provedor }); if (!r0.ok) return toast(r0.dados?.erro); }
+  const r = await api('PATCH', '/api/whatsapp/ia', corpo);
+  if (!r.ok) return toast(r.dados?.erro);
+  toast(r.dados.ia.pronta ? 'IA salva' : 'Salvo. Falta a chave ou a autorização de envio para a nuvem.');
+  await carregarIa(); carregarConexao();
+};
+$('#ia-testar').onclick = async () => {
+  const caixa = $('#ia-resultado'); caixa.className = 'resultado'; caixa.textContent = 'Testando com um processo fictício…';
+  const r = await api('POST', '/api/whatsapp/ia/testar');
+  const d = r.dados || {};
+  caixa.className = 'resultado ' + (d.ok ? 'ok' : 'erro');
+  caixa.textContent = d.aviso ? d.aviso : d.ok ? `Funcionou em ${(d.ms / 1000).toFixed(1)} s${d.confiavel ? '' : ' (mas a resposta não passou na trava: o cliente receberia o texto original)'}:\n\n${d.texto}` : `Não funcionou: ${d.erro || r.dados?.erro}`;
+};
+
+// ---------- chaves de integração com o painel ----------
+async function carregarIntegracoes() {
+  const r = await api('GET', '/api/integracoes');
+  if (!r.ok) { $('#cartao-integ').classList.add('oculto'); return; } // só o responsável
+  const l = r.dados.integracoes.filter((i) => !i.revogada_em);
+  $('#integ-lista').replaceChildren(l.length ? el('table', {}, el('tr', {}, ...['nome', 'chave', 'último uso', ''].map((t) => el('th', {}, t))),
+    ...l.map((i) => el('tr', {}, el('td', {}, i.nome), el('td', { class: 'mono' }, i.chave), el('td', {}, i.ultimo_uso ? relativo(i.ultimo_uso) : 'nunca'),
+      el('td', {}, el('button', { class: 'botao fantasma perigo', onclick: async () => { if (!confirm('Revogar esta chave? O painel deixa de falar com o Rito.')) return; await api('DELETE', `/api/integracoes/${i.id}`); carregarIntegracoes(); } }, 'revogar')))))
+    : el('div', { class: 'vazio-lista', style: 'padding:8px 0;text-align:left' }, 'Nenhuma chave ativa.'));
+}
+$('#integ-criar').onclick = async () => {
+  const r = await api('POST', '/api/integracoes', { nome: 'Painel do escritório' });
+  if (!r.ok) return toast(r.dados?.erro);
+  const caixa = $('#integ-nova'); caixa.className = 'resultado ok';
+  caixa.replaceChildren(el('div', {}, r.dados.aviso), el('div', { class: 'codigo', style: 'font-size:12px;letter-spacing:0' }, r.dados.chave));
+  carregarIntegracoes();
+};
+
+// ---------- secretaria e fila ----------
+async function carregarSecretaria() {
+  const r = await api('GET', '/api/whatsapp/config'); if (!r.ok) return;
+  const c = r.dados.config;
+  $('#sec-consulta').value = c.consulta_processos;
+  $('#sec-conf').checked = c.confirmar_atendimento.ativo; $('#sec-conf-h').value = c.confirmar_atendimento.horas;
+  $('#sec-aud').checked = c.instrucoes_audiencia.ativo; $('#sec-aud-h').value = c.instrucoes_audiencia.horas;
+  $('#sec-jan-ini').value = c.janela.ini; $('#sec-jan-fim').value = c.janela.fim; $('#sec-exp-ini').value = c.expediente.ini; $('#sec-exp-fim').value = c.expediente.fim;
+  $('#sec-pausa').value = c.pausa_horas;
+}
+$('#sec-salvar').onclick = async () => {
+  const r = await api('PATCH', '/api/whatsapp/config', { consulta_processos: $('#sec-consulta').value,
+    confirmar_atendimento: { ativo: $('#sec-conf').checked, horas: Number($('#sec-conf-h').value) }, instrucoes_audiencia: { ativo: $('#sec-aud').checked, horas: Number($('#sec-aud-h').value) },
+    janela: { ini: $('#sec-jan-ini').value, fim: $('#sec-jan-fim').value }, expediente: { ini: $('#sec-exp-ini').value, fim: $('#sec-exp-fim').value }, pausa_horas: Number($('#sec-pausa').value) });
+  toast(r.ok ? 'Secretaria salva' : r.dados?.erro);
+};
+async function carregarFila() {
+  const r = await api('GET', '/api/whatsapp/fila'); const f = r.dados?.fila || [];
+  const COR = { pendente: '#E0992F', enviada: '#2F8F5B', cancelada: '#76746c', erro: '#D6453C' };
+  $('#fila').replaceChildren(f.length ? el('table', {}, el('tr', {}, ...['cliente', 'tipo', 'situação'].map((t) => el('th', {}, t))),
+    ...f.slice(0, 8).map((x) => el('tr', { title: x.texto }, el('td', {}, x.cliente_nome || ''), el('td', {}, x.tipo === 'confirmacao' ? 'confirmação' : x.tipo === 'instrucoes' ? 'instruções' : x.tipo),
+      el('td', {}, el('span', { class: 'etiqueta', style: `background:${COR[x.situacao]}20;color:${COR[x.situacao]}` }, x.situacao), x.erro ? el('div', { style: 'font-size:10px;color:var(--mudo-texto)' }, x.erro) : ''))))
+    : el('div', { class: 'vazio-lista' }, 'Fila vazia. Os lembretes entram sozinhos quando chega a hora (marque na Agenda do painel).'));
+}
+$('#fila-enviar').onclick = async () => { const r = await api('POST', '/api/whatsapp/fila/enviar'); toast(r.ok ? `${r.dados.tratados.length} mensagem(ns) tratada(s)` : r.dados?.erro); carregarFila(); carregarConversas(); };
+
+iniciar();
+</script>
+</body>
+</html>

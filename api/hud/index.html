@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rito · painel de teste da API</title>
+<!-- Painel de TESTE local da API (não é o front do produto). Servido em / só fora de produção (veja server.js). -->
+<style>
+  :root {
+    --fundo: #0f1115; --painel: #171a21; --borda: #262b36; --texto: #e6e8ee; --fraco: #8b93a7;
+    --critica: #ef4444; --alta: #f59e0b; --media: #3b82f6; --baixa: #6b7280; --ok: #22c55e; --acento: #a78bfa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--fundo); color: var(--texto); }
+  header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 10px 18px; border-bottom: 1px solid var(--borda); background: var(--painel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: .5px; }
+  header h1 span { color: var(--acento); }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--borda); color: var(--fraco); }
+  .tag.ok { color: var(--ok); border-color: #1d4d2f; } .tag.erro { color: var(--critica); border-color: #5b1f1f; }
+  .espaco { flex: 1; }
+  main { display: grid; grid-template-columns: minmax(380px, 1.1fr) 1fr; gap: 14px; padding: 14px; }
+  @media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); padding: 8px; } }
+  section.caixa { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--fraco); margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--fraco); }
+  button { font: inherit; font-size: 12px; background: #232836; color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--acento); }
+  button.primario { background: var(--acento); color: #111; border-color: var(--acento); font-weight: 600; }
+  input, select, textarea { font: inherit; font-size: 13px; background: #0f1218; color: var(--texto); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 8px; }
+  textarea { width: 100%; min-height: 60px; }
+  form.linha { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+  .contadores { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+  .contador { border-radius: 8px; padding: 8px 10px; background: #11141b; border-left: 4px solid var(--baixa); }
+  .contador b { display: block; font-size: 22px; }
+  .contador small { color: var(--fraco); text-transform: uppercase; font-size: 10px; letter-spacing: .6px; }
+  .contador.critica { border-color: var(--critica); } .contador.alta { border-color: var(--alta); } .contador.media { border-color: var(--media); }
+  .item { display: grid; grid-template-columns: 6px 1fr; gap: 10px; padding: 8px 0; border-top: 1px solid var(--borda); }
+  .barra { border-radius: 3px; background: var(--baixa); }
+  .barra.critica { background: var(--critica); } .barra.alta { background: var(--alta); } .barra.media { background: var(--media); }
+  .item .topo { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .item .tipo { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--acento); }
+  .item .titulo { font-weight: 600; }
+  .item .meta { color: var(--fraco); font-size: 12px; overflow-wrap: anywhere; }
+  #monitoramento { overflow-wrap: anywhere; margin-bottom: 6px; }
+  .item .acoes { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .abas { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
+  .abas button.ativa { background: var(--acento); color: #111; border-color: var(--acento); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .tabela { overflow-x: auto; max-width: 100%; }
+  td { overflow-wrap: anywhere; }
+  td, th { text-align: left; padding: 5px 6px; border-top: 1px solid var(--borda); vertical-align: top; }
+  th { color: var(--fraco); font-weight: 500; }
+  pre { background: #0b0d12; border: 1px solid var(--borda); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; font-size: 12px; margin: 6px 0 0; }
+  #log { max-height: 240px; overflow: auto; font: 12px ui-monospace, Consolas, monospace; }
+  #log div { padding: 2px 0; border-top: 1px dashed #20242e; }
+  .s2 { color: var(--ok); } .s4, .s5 { color: var(--critica); }
+  .vazio { color: var(--fraco); padding: 10px 0; }
+  #entrar { max-width: 420px; margin: 60px auto; }
+  #entrar input { width: 100%; margin: 4px 0; }
+  .aviso { font-size: 12px; color: var(--fraco); }
+  .oculto { display: none !important; }
+  #f-wa-config label { max-width: 100%; white-space: normal; } #f-wa-config select { max-width: 100%; }
+  form.linha > * { max-width: 100%; }
+  .wa-topo { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .wa-qr { background: #fff; border-radius: 8px; padding: 8px; width: 216px; height: 216px; }
+  .wa-qr img { width: 200px; height: 200px; display: block; }
+  .chat { background: #0b141a; border: 1px solid var(--borda); border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+  .bolha { max-width: 85%; padding: 6px 9px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; font-size: 13px; }
+  .bolha small { display: block; color: #8aa0ad; font-size: 10px; margin-top: 2px; }
+  .bolha.entrada { background: #202c33; align-self: flex-start; }
+  .bolha.saida { background: #005c4b; align-self: flex-end; }
+  .bolha.erro { outline: 1px solid var(--critica); }
+  .conversa { cursor: pointer; } .conversa:hover td { background: #1c2030; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rito <span>API</span> · painel de teste</h1>
+  <span id="saude" class="tag">verificando…</span>
+  <span id="quem" class="tag oculto"></span>
+  <div class="espaco"></div>
+  <label class="aviso"><input type="checkbox" id="auto" checked> atualizar a cada 10 s</label>
+  <button id="sair" class="oculto">Sair</button>
+</header>
+
+<!-- ENTRAR / CADASTRAR -->
+<section id="entrar" class="caixa oculto">
+  <h2>Entrar</h2>
+  <form id="f-entrar">
+    <input name="email" type="email" placeholder="e-mail" required>
+    <input name="senha" type="password" placeholder="senha" required>
+    <button class="primario">Entrar</button>
+  </form>
+  <h3>ou criar um escritório de teste</h3>
+  <form id="f-cadastro">
+    <input name="escritorio" placeholder="nome do escritório" value="Escritório Teste">
+    <input name="nome" placeholder="seu nome" value="Dra. Teste">
+    <input name="email" type="email" placeholder="e-mail" required>
+    <input name="senha" type="password" placeholder="senha (mín. 10 caracteres)" required>
+    <input name="oab" placeholder="OAB (opcional, ex.: 123456/SP)">
+    <button class="primario">Criar e entrar</button>
+  </form>
+  <p class="aviso">Use dados fictícios. O banco local fica em <code>api/.banco-local</code>.</p>
+</section>
+
+<!-- PAINEL -->
+<main id="painel" class="oculto">
+  <section class="caixa">
+    <h2>Radar
+      <select id="r-de"><option value="eu">meus</option><option value="todos">todos</option></select>
+      <select id="r-dias"><option>3</option><option selected>7</option><option>15</option><option>30</option></select>
+      <button id="r-atualizar">Atualizar</button>
+    </h2>
+    <div class="contadores" id="r-contadores"></div>
+    <div id="r-itens"></div>
+  </section>
+
+  <div style="display:grid; gap:14px; align-content:start; min-width:0">
+    <section class="caixa">
+      <div class="abas" id="abas">
+        <button data-aba="processos" class="ativa">Processos</button>
+        <button data-aba="intimacoes">Intimações / OABs</button>
+        <button data-aba="whatsapp">WhatsApp</button>
+        <button data-aba="agenda">Agenda</button>
+        <button data-aba="equipe">Equipe</button>
+        <button data-aba="cadastros">Cadastros rápidos</button>
+        <button data-aba="prazo">Calcular prazo</button>
+        <button data-aba="livre">Chamada livre</button>
+      </div>
+
+      <div data-painel="processos">
+        <form class="linha" id="f-processo">
+          <input name="numero_cnj" placeholder="número CNJ (0000000-00.0000.0.00.0000)" size="32" required>
+          <button class="primario">Cadastrar e monitorar</button>
+        </form>
+        <div id="monitoramento" class="aviso"></div>
+        <div id="processos"></div>
+      </div>
+
+      <div data-painel="intimacoes" class="oculto">
+        <form class="linha" id="f-oab">
+          <input name="oab" placeholder="OAB (123456/SP)" required>
+          <button class="primario">Monitorar OAB</button>
+        </form>
+        <div id="oabs"></div>
+        <h3>Intimações <label class="aviso"><input type="checkbox" id="i-novas" checked> só novas</label></h3>
+        <div id="intimacoes"></div>
+      </div>
+
+      <div data-painel="whatsapp" class="oculto">
+        <p><a href="/whatsapp" style="color:var(--acento);font-weight:600">Abrir a tela completa do WhatsApp →</a> <span class="aviso">(conversas, conexão, IA e secretaria)</span></p>
+        <div class="wa-topo">
+          <div>
+            <div><span id="wa-situacao" class="tag">…</span> <span id="wa-numero" class="aviso"></span></div>
+            <div class="acoes" style="display:flex;gap:6px;margin:8px 0">
+              <button id="wa-conectar" class="primario">Conectar (QR code)</button>
+              <button id="wa-sair">Desconectar</button>
+              <label class="aviso"><input type="checkbox" id="wa-ia"> assistente responde clientes</label>
+            </div>
+            <div id="wa-aviso" class="aviso" style="max-width:360px"></div>
+            <div id="wa-ia-info" class="aviso"></div>
+          </div>
+          <div id="wa-qr" class="wa-qr oculto"><img alt="QR code do WhatsApp"></div>
+        </div>
+        <div id="wa-simulador">
+          <h3>Celular simulado (faz o papel do cliente)</h3>
+          <form class="linha" id="f-zap">
+            <input name="numero" placeholder="telefone (11987654321)" size="16" required>
+            <input name="nome" placeholder="nome no WhatsApp" size="14">
+            <input name="texto" placeholder="mensagem (ex.: oi, 1, 2, como está meu processo?)" size="34" required>
+            <button class="primario">Enviar</button>
+          </form>
+        </div>
+        <h3>Configuração (secretaria)</h3>
+        <form id="f-wa-config" class="linha" style="flex-direction:column;align-items:flex-start;gap:4px">
+          <label>Clientes que podem consultar o processo pelo WhatsApp:
+            <select name="consulta_processos"><option value="alguns">só alguns (o advogado libera processo por processo)</option><option value="todos">todos</option><option value="nenhum">nenhum</option></select></label>
+          <label><input type="checkbox" name="conf_ativo"> confirmar atendimento marcado <input name="conf_horas" type="number" min="1" max="168" style="width:60px"> h antes</label>
+          <label><input type="checkbox" name="aud_ativo"> instruções antes da audiência/perícia <input name="aud_horas" type="number" min="1" max="168" style="width:60px"> h antes</label>
+          <label>lembretes só entre <input name="jan_ini" size="5"> e <input name="jan_fim" size="5"> · expediente <input name="exp_ini" size="5"> às <input name="exp_fim" size="5"> · pausa após a equipe responder <input name="pausa_horas" type="number" min="0" max="72" style="width:55px"> h</label>
+          <button class="primario">Salvar configuração</button>
+        </form>
+        <h3>Fila de lembretes <button id="wa-fila-enviar" type="button">Enviar fila agora (teste)</button></h3>
+        <div id="wa-fila"></div>
+        <h3>Conversas <label class="aviso"><input type="checkbox" id="wa-aguardando"> só esperando a equipe</label></h3>
+        <div id="wa-conversas"></div>
+      </div>
+
+      <div data-painel="equipe" class="oculto">
+        <form class="linha" id="f-membro">
+          <input name="nome" placeholder="nome" required>
+          <input name="email" type="email" placeholder="e-mail" required>
+          <select name="papel"><option value="advogado">advogado(a)</option><option value="estagiario">estagiário(a)</option><option value="secretaria">secretaria</option></select>
+          <select name="acesso_processos"><option value="">acesso padrão</option><option value="todos">vê todos os processos</option><option value="selecionados">só os selecionados</option></select>
+          <button class="primario">Cadastrar</button>
+        </form>
+        <p class="aviso">Só o responsável cadastra. Estagiário começa vendo só os processos que você liberar. Quem foi desativado perde o acesso na hora.</p>
+        <div id="equipe"></div>
+      </div>
+
+      <div data-painel="agenda" class="oculto">
+        <form class="linha" id="f-comp">
+          <select name="tipo"><option value="atendimento">atendimento</option><option value="audiencia">audiência</option><option value="pericia">perícia</option><option value="outro">outro</option></select>
+          <select name="cliente_id" id="comp-cliente" required></select>
+          <select name="processo_id" id="comp-processo"><option value="">(sem processo)</option></select>
+          <input name="inicio" type="datetime-local" required>
+          <select name="modalidade"><option value="presencial">presencial</option><option value="online">on-line</option><option value="telefone">telefone</option></select>
+          <input name="local" placeholder="endereço ou link" size="22">
+          <input name="instrucoes" placeholder="instrução extra ao cliente (opcional)" size="28">
+          <button class="primario">Marcar</button>
+        </form>
+        <p class="aviso">O lembrete entra na fila sozinho quando faltar o tempo configurado (atendimento: confirmação; audiência/perícia: instruções). Só para cliente que autorizou o WhatsApp.</p>
+        <div id="agenda"></div>
+      </div>
+
+      <div data-painel="cadastros" class="oculto">
+        <h3>Cliente</h3>
+        <form class="linha" id="f-cliente"><input name="nome" placeholder="nome" required><input name="telefone" placeholder="telefone"><label class="aviso"><input type="checkbox" name="whatsapp_autorizado" value="true"> autorizou WhatsApp</label><button>Criar</button></form>
+        <h3>Tarefa</h3>
+        <form class="linha" id="f-tarefa"><input name="titulo" placeholder="título" required><input name="vencimento" type="date"><button>Criar</button></form>
+        <h3>Prazo manual</h3>
+        <form class="linha" id="f-prazo"><input name="descricao" placeholder="descrição" required><input name="vencimento" type="date" required><button>Criar</button></form>
+        <h3>Lead</h3>
+        <form class="linha" id="f-lead"><input name="nome" placeholder="nome" required><input name="mensagem" placeholder="mensagem"><select name="origem"><option>site</option><option>whatsapp</option><option>indicacao</option><option>outro</option></select><button>Criar</button></form>
+        <h3>Documento pendente</h3>
+        <form class="linha" id="f-doc"><select name="cliente_id" id="sel-cliente" required></select><input name="descricao" placeholder="ex.: RG e comprovante" required><button>Pedir</button></form>
+        <h3>Dados de exemplo</h3>
+        <p class="aviso">Cria um cliente fictício, uma tarefa atrasada, um prazo vencendo amanhã, um lead e um documento pendente, para ver o Radar cheio. Não cria processo (isso consultaria o DataJud e o DJEN). O cliente fictício autorizou o WhatsApp: no celular simulado, use o telefone 11900000000. O lead só aparece no Radar depois de 2 h sem resposta (limite em /api/ajustes).</p>
+        <button id="exemplo" class="primario">Popular com dados fictícios</button>
+      </div>
+
+      <div data-painel="prazo" class="oculto">
+        <form class="linha" id="f-calc">
+          início <input name="inicio" type="date" required>
+          dias <input name="dias" type="number" value="15" min="1" style="width:70px">
+          <label><input type="checkbox" name="dias_uteis" checked> úteis</label>
+          <button class="primario">Calcular</button>
+        </form>
+        <pre id="calc" class="oculto"></pre>
+      </div>
+
+      <div data-painel="livre" class="oculto">
+        <form class="linha" id="f-livre">
+          <select name="metodo"><option>GET</option><option>POST</option><option>PATCH</option><option>PUT</option><option>DELETE</option></select>
+          <input name="caminho" value="/api/eu" size="36">
+          <button class="primario">Enviar</button>
+        </form>
+        <textarea name="corpo" form="f-livre" placeholder='corpo JSON (opcional), ex.: {"titulo":"x"}'></textarea>
+        <pre id="livre" class="oculto"></pre>
+      </div>
+    </section>
+
+    <section class="caixa">
+      <h2>Detalhe</h2>
+      <div id="detalhe" class="vazio">Clique em "abrir" num item.</div>
+    </section>
+
+    <section class="caixa">
+      <h2>Chamadas <button id="limpar-log">limpar</button></h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// Tudo que vem da API é exibido com textContent (nunca innerHTML): textos do DJEN são externos.
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...filhos) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== undefined && v !== null) e.setAttribute(k, v);
+  }
+  for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f instanceof Node ? f : String(f));
+  return e;
+};
+const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const somar = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const br = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+const quando = (v) => !v ? '' : String(v).length > 10 ? new Date(v).toLocaleString('pt-BR') : br(v);
+
+// ---------- chamadas ----------
+async function api(metodo, caminho, corpo) {
+  const t0 = performance.now();
+  const opts = { method: metodo, credentials: 'same-origin', headers: {} };
+  if (metodo !== 'GET') { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(corpo || {}); }
+  let status = 0, dados = null;
+  try {
+    const r = await fetch(caminho, opts);
+    status = r.status;
+    const txt = await r.text();
+    dados = txt ? JSON.parse(txt) : null;
+  } catch (e) { dados = { erro: e.message }; }
+  registrar(metodo, caminho, status, Math.round(performance.now() - t0), dados);
+  if (status === 401 && !caminho.startsWith('/api/auth')) mostrarEntrar();
+  return { status, ok: status >= 200 && status < 300, dados };
+}
+function registrar(metodo, caminho, status, ms, dados) {
+  if (metodo === 'GET' && $('#auto').checked && status === 200 && /\/api\/(radar|processos|intimacoes|oabs|monitoramento|clientes|whatsapp|whatsapp\/conversas|whatsapp\/fila|compromissos|equipe)(\?|$)/.test(caminho)) return; // não poluir com o auto-refresh
+  const linha = el('div', {}, el('span', { class: 's' + String(status)[0] }, status || 'ERR'), ` ${metodo} ${caminho} · ${ms} ms`,
+    dados?.erro ? el('span', { class: 's4' }, ` · ${dados.erro}`) : '');
+  $('#log').prepend(linha);
+}
+async function agir(metodo, caminho, corpo, { mostrar = true } = {}) {
+  const r = await api(metodo, caminho, corpo);
+  if (mostrar) detalhe(`${metodo} ${caminho} → ${r.status}`, r.dados);
+  await atualizarTudo();
+  return r;
+}
+function detalhe(titulo, obj, extra) {
+  const d = $('#detalhe'); d.className = ''; d.replaceChildren(el('div', { class: 'meta' }, titulo), extra || '', el('pre', {}, JSON.stringify(obj, null, 2)));
+}
+
+// ---------- sessão ----------
+let eu = null;
+function mostrarEntrar() { eu = null; $('#entrar').classList.remove('oculto'); $('#painel').classList.add('oculto'); $('#quem').classList.add('oculto'); $('#sair').classList.add('oculto'); }
+async function iniciar() {
+  const s = await api('GET', '/api/saude');
+  $('#saude').textContent = s.ok ? 'API no ar' : 'API fora do ar'; $('#saude').className = 'tag ' + (s.ok ? 'ok' : 'erro');
+  const r = await api('GET', '/api/eu');
+  if (!r.ok) return mostrarEntrar();
+  eu = r.dados;
+  const u = eu.usuario || eu;
+  $('#quem').textContent = `${u.nome || ''} · ${u.papel || ''} · ${eu.escritorio?.nome || eu.conta?.nome || ''}`.replace(/ · $/, '');
+  $('#quem').classList.remove('oculto'); $('#sair').classList.remove('oculto');
+  $('#entrar').classList.add('oculto'); $('#painel').classList.remove('oculto');
+  await atualizarTudo();
+  carregarConfigWa();
+}
+const dadosForm = (f) => Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== ''));
+$('#f-entrar').onsubmit = async (e) => { e.preventDefault(); const r = await api('POST', '/api/auth/entrar', dadosForm(e.target)); if (r.ok) iniciar(); else alert(r.dados?.erro); };
+$('#f-cadastro').onsubmit = async (e) => { e.preventDefault(); const r = await api('POST', '/api/auth/cadastro', dadosForm(e.target)); if (r.ok) iniciar(); else alert(r.dados?.erro); };
+$('#sair').onclick = async () => { await api('POST', '/api/auth/sair'); mostrarEntrar(); };
+
+// ---------- radar ----------
+const ROTULO = { compartilhado: 'compartilhado', compromisso: 'agenda', whatsapp: 'whatsapp', prazo: 'prazo', intimacao: 'intimação', movimentacao: 'movimentação', tarefa: 'tarefa', lead: 'lead', documento: 'documento', processo: 'processo' };
+async function carregarRadar() {
+  const r = await api('GET', `/api/radar?de=${$('#r-de').value}&dias=${$('#r-dias').value}`);
+  if (!r.ok) return;
+  const { contagem = {}, itens = [] } = r.dados;
+  $('#r-contadores').replaceChildren(...['critica', 'alta', 'media', 'baixa'].map((n) =>
+    el('div', { class: 'contador ' + n }, el('b', {}, contagem[n] ?? 0), el('small', {}, n === 'critica' ? 'crítica' : n === 'media' ? 'média' : n))));
+  if (!itens.length) return $('#r-itens').replaceChildren(el('div', { class: 'vazio' }, 'Nada no Radar. Use "Cadastros rápidos" ou "Popular com dados fictícios".'));
+  $('#r-itens').replaceChildren(...itens.map((i) => el('div', { class: 'item' },
+    el('div', { class: 'barra ' + i.urgencia }),
+    el('div', {},
+      el('div', { class: 'topo' }, el('span', { class: 'tipo' }, ROTULO[i.tipo] || i.tipo), el('span', { class: 'titulo' }, i.titulo), el('span', { class: 'meta' }, `· ${i.motivo || ''}`)),
+      el('div', { class: 'meta' }, [i.processo?.numero_cnj, i.cliente?.nome || (Array.isArray(i.cliente) ? i.cliente.map((c) => c.nome).join(', ') : null), i.responsavel?.nome && `resp.: ${i.responsavel.nome}`, i.resumo, i.quando && quando(i.quando)].filter(Boolean).join(' · ')),
+      el('div', { class: 'acoes' }, ...(i.acoes || []).map((a) => el('button', { onclick: () => acaoRadar(i, a) }, a.replace(/_/g, ' '))))))));
+}
+async function acaoRadar(i, a) {
+  const id = i.id.split(':')[1];
+  const pid = i.processo?.id;
+  const mapa = {
+    prazo: { abrir: () => abrirPrazo(id), cumprir: () => agir('POST', `/api/prazos/${id}/cumprir`), adiar: () => adiar(id) },
+    intimacao: { abrir: () => abrirIntimacao(id), marcar_lida: () => agir('POST', `/api/intimacoes/${id}/lida`), criar_prazo: () => agir('POST', `/api/intimacoes/${id}/prazo`), cadastrar_processo: () => agir('POST', `/api/intimacoes/${id}/cadastrar-processo`) },
+    movimentacao: { abrir: () => abrirProcesso(pid), marcar_vista: () => agir('POST', `/api/processos/${pid}/movimentacoes/vistas`), criar_prazo: () => agir('POST', `/api/movimentacoes/${id}/prazo`) },
+    tarefa: { abrir: () => agir('GET', `/api/tarefas/${id}`, null), concluir: () => agir('POST', `/api/tarefas/${id}/concluir`) },
+    lead: { abrir: () => detalhe('Lead', i), assumir: () => agir('POST', `/api/leads/${id}/assumir`), respondido: () => agir('POST', `/api/leads/${id}/respondido`), virar_cliente: () => agir('POST', `/api/leads/${id}/cliente`), arquivar: () => agir('POST', `/api/leads/${id}/arquivar`) },
+    documento: { abrir: () => detalhe('Documento pendente', i), cobrar: () => agir('POST', `/api/documentos-pendentes/${id}/cobrar`), recebido: () => agir('POST', `/api/documentos-pendentes/${id}/recebido`) },
+    processo: { abrir: () => abrirProcesso(id), sincronizar: () => agir('POST', `/api/processos/${id}/sincronizar`) },
+    compartilhado: { abrir: () => abrirProcesso(id), visto: () => agir('POST', `/api/compartilhamentos/${id}/visto`) },
+    compromisso: { abrir: () => abrirCompromisso(id), confirmar: () => agir('POST', `/api/compromissos/${id}/confirmar`), cancelar: () => agir('POST', `/api/compromissos/${id}/cancelar`), reabrir: () => agir('POST', `/api/compromissos/${id}/reabrir`), lembrete: () => agir('POST', `/api/compromissos/${id}/lembrete`) },
+    whatsapp: { abrir: () => abrirConversa(id), responder: async () => { const t = prompt('Resposta para o cliente:'); if (t) { await agir('POST', `/api/whatsapp/conversas/${id}/responder`, { texto: t }, { mostrar: false }); abrirConversa(id); } } },
+  };
+  const fn = mapa[i.tipo]?.[a];
+  if (fn) await fn(); else detalhe(`Ação "${a}" sem atalho neste painel`, i);
+}
+async function adiar(id) {
+  const v = prompt('Novo vencimento (AAAA-MM-DD):', somar(hojeISO(), 3)); if (!v) return;
+  const motivo = prompt('Motivo:', 'teste'); if (motivo === null) return;
+  await agir('POST', `/api/prazos/${id}/adiar`, { vencimento: v, motivo });
+}
+async function abrirPrazo(id) { const r = await api('GET', `/api/prazos/${id}/historico`); detalhe(`Prazo ${id} · histórico`, r.dados); }
+
+// ---------- processos ----------
+async function carregarProcessos() {
+  const [r, m] = await Promise.all([api('GET', '/api/processos'), api('GET', '/api/monitoramento')]);
+  if (m.ok) $('#monitoramento').textContent = 'Monitoramento: ' + Object.entries(m.dados.escritorio || {}).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v ?? '—'}`).join(' · ') + ` · última rodada: ${quando(m.dados.rotina?.ultima_rodada) || '—'}`;
+  if (!r.ok) return;
+  const ps = r.dados.processos || [];
+  if (!ps.length) return $('#processos').replaceChildren(el('div', { class: 'vazio' }, 'Nenhum processo.'));
+  $('#processos').replaceChildren(el('table', {},
+    el('tr', {}, ...['número', 'tribunal', 'DataJud', 'DJEN', 'novas', ''].map((t) => el('th', {}, t))),
+    ...ps.map((p) => {
+      const mon = p.monitoramento || {};
+      const dj = mon.sincronizando ? 'consultando…' : mon.encontrado === false ? 'não encontrado' : mon.ultimo_erro ? `erro (${mon.falhas_seguidas})` : mon.sincronizado_em ? quando(mon.sincronizado_em) : 'aguardando';
+      const dn = mon.djen?.consultando ? 'consultando…' : mon.djen?.erro ? 'erro' : mon.djen?.consultado_em ? quando(mon.djen.consultado_em) : 'aguardando';
+      return el('tr', {}, el('td', {}, p.numero_cnj), el('td', {}, (p.tribunal || '').toUpperCase()), el('td', {}, dj), el('td', {}, dn),
+        el('td', {}, `${p.movimentacoes_novas ?? 0} mov · ${p.intimacoes_novas ?? 0} int`),
+        el('td', {}, el('button', { onclick: () => abrirProcesso(p.id) }, 'abrir'), ' ', el('button', { onclick: () => agir('POST', `/api/processos/${p.id}/sincronizar`) }, 'atualizar')));
+    })));
+}
+async function abrirProcesso(id) {
+  const [p, mv] = await Promise.all([api('GET', `/api/processos/${id}`), api('GET', `/api/processos/${id}/movimentacoes`)]);
+  const movs = mv.dados?.movimentacoes || [];
+  const tabela = el('table', {}, el('tr', {}, ...['data', 'movimentação', 'nova', 'sugestão', ''].map((t) => el('th', {}, t))),
+    ...movs.slice(0, 40).map((m) => el('tr', {}, el('td', {}, quando(m.data_hora)), el('td', {}, m.nome, m.relevante ? ' ★' : ''), el('td', {}, m.nova ? 'sim' : ''),
+      el('td', {}, m.prazo_sugerido ? `${m.prazo_sugerido.dias}d · ${m.prazo_sugerido.descricao}` : ''),
+      el('td', {}, m.prazo_sugerido ? el('button', { onclick: () => agir('POST', `/api/movimentacoes/${m.id}/prazo`) }, 'criar prazo') : ''))));
+  const botaoResumo = el('button', { class: 'primario', style: 'margin:6px 0', onclick: () => resumoCliente(id) }, 'Resumo para o cliente (WhatsApp)');
+  const clientes = p.dados?.processo?.clientes || [];
+  const selCli = el('select', {}, ...todosClientes.map((c) => el('option', { value: c.id }, c.nome)));
+  const consulta = el('input', { type: 'checkbox' });
+  const blocoClientes = el('div', { style: 'margin:6px 0' },
+    el('div', { class: 'meta' }, 'Clientes ligados a este processo (a chave libera a consulta pelo WhatsApp quando a configuração é "só alguns"):'),
+    ...clientes.map((c) => el('div', {}, el('label', {}, el('input', { type: 'checkbox', ...(c.whatsapp_consulta ? { checked: '' } : {}),
+      onchange: (e) => agir('PATCH', `/api/processos/${id}/clientes/${c.id}`, { whatsapp_consulta: e.target.checked }, { mostrar: false }) }),
+      ` ${c.nome} (${c.polo})`, c.whatsapp_autorizado ? '' : el('span', { class: 'meta' }, ' · não autorizou lembretes')))),
+    el('div', { class: 'linha', style: 'display:flex;gap:6px;align-items:center;margin-top:4px' }, 'Ligar cliente:', selCli, el('label', { class: 'aviso' }, consulta, ' pode consultar pelo WhatsApp'),
+      el('button', { onclick: async () => { await agir('POST', `/api/processos/${id}/clientes`, { cliente_id: Number(selCli.value), whatsapp_consulta: consulta.checked }, { mostrar: false }); abrirProcesso(id); } }, 'Ligar')));
+  const blocoAcesso = el('div', { style: 'margin:6px 0' }, el('div', { class: 'meta' }, 'Quem vê este processo:'));
+  api('GET', `/api/processos/${id}/acessos`).then((a) => {
+    const MOT = { responsavel: 'responsável', todos: 'vê todos', selecao: 'liberado pelo responsável', compartilhado: 'compartilhado' };
+    blocoAcesso.append(...(a.dados?.acessos || []).map((x) => el('div', { class: 'meta' }, `• ${x.nome} (${x.papel}) — ${MOT[x.motivo] || x.motivo}${x.concedido_por_nome ? ` por ${x.concedido_por_nome}` : ''} `,
+      x.motivo === 'compartilhado' ? el('button', { onclick: async () => { await agir('DELETE', `/api/processos/${id}/compartilhar/${x.id}`, null, { mostrar: false }); abrirProcesso(id); } }, 'desfazer') : '')));
+    const advs = equipeCache.filter((m) => ['dono', 'advogado'].includes(m.papel) && m.ativo && m.id !== eu?.usuario?.id);
+    if (!advs.length) return;
+    const sel = el('select', {}, ...advs.map((m) => el('option', { value: m.id }, m.nome)));
+    const msg = el('input', { placeholder: 'recado (opcional)', size: 22 });
+    blocoAcesso.append(el('div', { class: 'linha', style: 'display:flex;gap:6px;align-items:center;margin-top:4px' }, 'Compartilhar com', sel, msg,
+      el('button', { onclick: async () => { const r = await agir('POST', `/api/processos/${id}/compartilhar`, { usuario_id: Number(sel.value), mensagem: msg.value || undefined }, { mostrar: false }); if (!r.ok) alert(r.dados?.erro); abrirProcesso(id); } }, 'Compartilhar')));
+  });
+  detalhe(`Processo ${p.dados?.processo?.numero_cnj || id} · ${movs.length} movimentações`, p.dados, el('div', {}, botaoResumo, blocoClientes, blocoAcesso, movs.length ? tabela : el('div', { class: 'vazio' }, 'Sem movimentações do DataJud (ainda).')));
+}
+$('#f-processo').onsubmit = async (e) => { e.preventDefault(); const r = await agir('POST', '/api/processos', dadosForm(e.target)); if (r.ok) e.target.reset(); };
+
+// ---------- intimações ----------
+async function carregarIntimacoes() {
+  const [o, i] = await Promise.all([api('GET', '/api/oabs'), api('GET', `/api/intimacoes${$('#i-novas').checked ? '?novas=1' : ''}`)]);
+  const oabs = o.dados?.oabs || [];
+  $('#oabs').replaceChildren(oabs.length ? el('table', {}, el('tr', {}, ...['OAB', 'última consulta', 'situação', ''].map((t) => el('th', {}, t))),
+    ...oabs.map((x) => el('tr', {}, el('td', {}, `${x.numero}/${x.uf}`), el('td', {}, quando(x.consultado_em) || '—'),
+      el('td', {}, x.consultando ? 'consultando…' : x.ultimo_erro || 'ok'),
+      el('td', {}, el('button', { onclick: () => agir('POST', `/api/oabs/${x.id}/consultar`) }, 'consultar'), ' ', el('button', { onclick: () => confirm('Parar de monitorar?') && agir('DELETE', `/api/oabs/${x.id}`) }, 'remover')))))
+    : el('div', { class: 'vazio' }, 'Nenhuma OAB monitorada.'));
+  const ints = i.dados?.intimacoes || [];
+  $('#intimacoes').replaceChildren(ints.length ? el('table', {}, el('tr', {}, ...['publicação', 'tribunal', 'tipo', 'processo', ''].map((t) => el('th', {}, t))),
+    ...ints.map((x) => el('tr', {}, el('td', {}, br(x.data_publicacao)), el('td', {}, x.sigla_tribunal), el('td', {}, x.tipo_documento || x.tipo_comunicacao, x.republicada ? ' · republicada' : '', x.copias ? el('span', { class: 'meta' }, ` (+${x.copias} repetida${x.copias > 1 ? 's' : ''})`) : ''),
+      el('td', {}, x.numero_cnj), el('td', {}, el('button', { onclick: () => abrirIntimacao(x.id) }, 'abrir')))))
+    : el('div', { class: 'vazio' }, 'Nenhuma intimação.'));
+}
+async function abrirIntimacao(id) {
+  const r = await api('GET', `/api/intimacoes/${id}`);
+  const i = r.dados?.intimacao || {};
+  const sug = r.dados?.prazo_sugerido;
+  const extra = el('div', {},
+    el('div', { class: 'acoes', style: 'display:flex;gap:6px;margin:6px 0' },
+      el('button', { onclick: () => agir('POST', `/api/intimacoes/${id}/lida`) }, 'marcar lida'),
+      el('button', { onclick: () => agir('POST', `/api/intimacoes/${id}/prazo`) }, sug ? `criar prazo (${sug.dias} dias)` : 'criar prazo'),
+      !i.processo_id ? el('button', { onclick: () => agir('POST', `/api/intimacoes/${id}/cadastrar-processo`) }, 'cadastrar processo') : '',
+      /^https?:\/\//.test(i.link || '') ? el('a', { href: i.link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--acento)' }, 'documento oficial') : ''),
+    sug ? el('div', { class: 'meta' }, `Sugestão: ${sug.descricao} · ${sug.dias} dias${sug.dias_uteis ? ' úteis' : ''} a partir de ${br(sug.inicio)} · ${sug.base}`) : '',
+    el('pre', {}, i.texto || ''));
+  detalhe(`Intimação ${i.sigla_tribunal || ''} · ${i.tipo_documento || i.tipo_comunicacao || ''} · publicada ${br(i.data_publicacao)}`, { ...i, texto: '(acima)' }, extra);
+}
+$('#f-oab').onsubmit = async (e) => { e.preventDefault(); const r = await agir('POST', '/api/oabs', dadosForm(e.target)); if (r.ok) e.target.reset(); };
+$('#i-novas').onchange = carregarIntimacoes;
+
+// ---------- whatsapp (login: status → QR → consulta a cada 2 s até o celular escanear) ----------
+let waConsulta = null;
+const ROTULO_WA = { desconectado: 'desconectado', aguardando_qr: 'aguardando leitura do QR', conectando: 'conectando…', conectado: 'conectado' };
+function mostrarConexao(c, assistente) {
+  $('#wa-situacao').textContent = ROTULO_WA[c.situacao] || c.situacao;
+  $('#wa-situacao').className = 'tag ' + (c.conectado ? 'ok' : c.erro ? 'erro' : '');
+  $('#wa-numero').textContent = c.conectado ? `${c.nome || ''} ${c.numero ? '+' + c.numero : ''}` : (c.erro || '');
+  $('#wa-aviso').textContent = c.aviso || '';
+  $('#wa-qr').classList.toggle('oculto', !c.qr_png);
+  if (c.qr_png) $('#wa-qr img').src = c.qr_png;
+  $('#wa-conectar').disabled = c.conectado; $('#wa-sair').disabled = !c.conectado;
+  $('#wa-simulador').classList.toggle('oculto', c.provedor !== 'simulador');
+  if (assistente) { $('#wa-ia').checked = assistente.ligado; $('#wa-ia-info').textContent = `IA: ${assistente.ia}`; }
+}
+async function carregarWhatsapp() {
+  const [w, cs] = await Promise.all([api('GET', '/api/whatsapp'), api('GET', `/api/whatsapp/conversas${$('#wa-aguardando').checked ? '?aguardando=1' : ''}`)]);
+  if (w.ok && !waConsulta) mostrarConexao(w.dados.conexao, w.dados.assistente);
+  const lista = cs.dados?.conversas || [];
+  $('#wa-conversas').replaceChildren(lista.length ? el('table', {}, el('tr', {}, ...['contato', 'tipo', 'última mensagem', 'situação'].map((t) => el('th', {}, t))),
+    ...lista.map((c) => el('tr', { class: 'conversa', onclick: () => abrirConversa(c.id) },
+      el('td', {}, c.cliente_nome || c.nome || '—', el('div', { class: 'meta' }, c.numero ? '+' + c.numero : c.jid)),
+      el('td', {}, c.cliente_id ? (c.whatsapp_autorizado ? 'cliente (autorizou)' : 'cliente (sem aceite)') : 'lead'),
+      el('td', {}, (c.ultima_mensagem || '').slice(0, 80)),
+      el('td', {}, c.aguardando_equipe_desde ? 'esperando a equipe' : c.ia_pausada ? 'com a equipe' : ''))))
+    : el('div', { class: 'vazio' }, 'Nenhuma conversa. Use o celular simulado acima.'));
+}
+async function abrirConversa(id) {
+  const r = await api('GET', `/api/whatsapp/conversas/${id}`);
+  if (!r.ok) return detalhe('Conversa', r.dados);
+  const { conversa: c, mensagens } = r.dados;
+  const AUTOR = { contato: 'contato', ia: 'assistente (IA)', modelo: 'assistente (texto-modelo)', equipe: 'equipe', sistema: 'assistente' };
+  const chat = el('div', { class: 'chat' }, ...mensagens.map((m) => el('div', { class: `bolha ${m.direcao}${m.erro ? ' erro' : ''}` }, m.texto,
+    el('small', {}, `${AUTOR[m.autor] || m.autor} · ${quando(m.criado_em)}${m.erro ? ' · NÃO ENVIADA: ' + m.erro : ''}`))));
+  const caixa = el('textarea', { placeholder: 'Responder como equipe…' });
+  const extra = el('div', {}, chat,
+    el('div', { style: 'margin-top:6px' }, caixa),
+    el('div', { class: 'acoes', style: 'display:flex;gap:6px;margin-top:4px' },
+      el('button', { class: 'primario', onclick: async () => { if (!caixa.value.trim()) return; await agir('POST', `/api/whatsapp/conversas/${id}/responder`, { texto: caixa.value }, { mostrar: false }); abrirConversa(id); } }, 'Enviar'),
+      el('button', { onclick: async () => { await agir('POST', `/api/whatsapp/conversas/${id}/assistente`, { ligado: c.ia_pausada }, { mostrar: false }); abrirConversa(id); } }, c.ia_pausada ? 'Religar o assistente' : 'Equipe assume (pausar assistente)')));
+  detalhe(`WhatsApp · ${c.cliente_nome || c.nome || c.numero || c.jid}${c.cliente_id ? (c.whatsapp_autorizado ? ' · cliente' : ' · cliente sem aceite') : ' · lead'}${c.ia_pausada ? ' · equipe no atendimento' : ''}`, { conversa: c }, extra);
+  chat.scrollTop = chat.scrollHeight;
+}
+$('#wa-conectar').onclick = async () => {
+  const r = await api('POST', '/api/whatsapp/qr/iniciar');
+  if (!r.ok) return alert(r.dados?.erro);
+  mostrarConexao(r.dados);
+  clearInterval(waConsulta);
+  if (r.dados.status === 'ja_conectado') { waConsulta = null; return carregarWhatsapp(); }
+  waConsulta = setInterval(async () => {
+    const c = await api('POST', '/api/whatsapp/qr/consultar');
+    if (!c.ok) return;
+    mostrarConexao(c.dados);
+    if (['conectado', 'expirado', 'erro'].includes(c.dados.status)) { clearInterval(waConsulta); waConsulta = null; carregarWhatsapp(); }
+  }, 2000);
+};
+$('#wa-sair').onclick = async () => { if (confirm('Desconectar o WhatsApp do escritório?')) { const r = await api('POST', '/api/whatsapp/sair'); if (r.ok) mostrarConexao(r.dados); } };
+$('#wa-ia').onchange = (e) => agir('PATCH', '/api/whatsapp', { ia_ligada: e.target.checked }, { mostrar: false });
+$('#wa-aguardando').onchange = carregarWhatsapp;
+$('#f-zap').onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target;
+  const r = await api('POST', '/api/whatsapp/simulador/mensagem', dadosForm(f));
+  if (!r.ok) return alert(r.dados?.erro);
+  f.texto.value = '';
+  await atualizarTudo();
+  const conv = (await api('GET', '/api/whatsapp/conversas')).dados?.conversas?.find((c) => c.numero && c.numero.endsWith(f.numero.value.replace(/\D/g, '').slice(-8)));
+  if (conv) abrirConversa(conv.id);
+};
+async function resumoCliente(pid) {
+  const r = await api('POST', `/api/processos/${pid}/resumo-cliente`);
+  if (!r.ok) return detalhe('Resumo para o cliente', r.dados);
+  const caixa = el('textarea', { style: 'min-height:160px' }); caixa.value = r.dados.texto;
+  const extra = el('div', {},
+    el('div', { class: 'meta' }, `Gerado por: ${r.dados.fonte === 'ia' ? 'IA local (reescrita conferida)' : 'texto-modelo (sem IA)'} · ${r.dados.aviso}`), caixa,
+    ...(r.dados.clientes.length ? r.dados.clientes.map((c) => el('div', { class: 'acoes', style: 'display:flex;gap:6px;align-items:center;margin-top:4px' },
+      el('button', { class: 'primario', disabled: c.pode_enviar ? null : '', onclick: async () => { const x = await agir('POST', `/api/processos/${pid}/avisar-cliente`, { cliente_id: c.id, texto: caixa.value }, { mostrar: false }); if (x.ok) abrirConversa(x.dados.conversa_id); else alert(x.dados?.erro); } }, `Enviar para ${c.nome}`),
+      c.motivo ? el('span', { class: 'meta' }, c.motivo) : ''))
+      : [el('div', { class: 'vazio' }, 'Nenhum cliente ligado a este processo.')]));
+  detalhe(`Resumo para o cliente · processo ${pid}`, { fonte: r.dados.fonte, sigilo: r.dados.sigilo }, extra);
+}
+
+// ---------- secretaria: configuração, fila e agenda ----------
+async function carregarConfigWa() {
+  const r = await api('GET', '/api/whatsapp/config'); if (!r.ok) return;
+  const c = r.dados.config, f = $('#f-wa-config');
+  f.consulta_processos.value = c.consulta_processos;
+  f.conf_ativo.checked = c.confirmar_atendimento.ativo; f.conf_horas.value = c.confirmar_atendimento.horas;
+  f.aud_ativo.checked = c.instrucoes_audiencia.ativo; f.aud_horas.value = c.instrucoes_audiencia.horas;
+  f.jan_ini.value = c.janela.ini; f.jan_fim.value = c.janela.fim; f.exp_ini.value = c.expediente.ini; f.exp_fim.value = c.expediente.fim; f.pausa_horas.value = c.pausa_horas;
+}
+$('#f-wa-config').onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target;
+  const r = await agir('PATCH', '/api/whatsapp/config', { consulta_processos: f.consulta_processos.value,
+    confirmar_atendimento: { ativo: f.conf_ativo.checked, horas: Number(f.conf_horas.value) }, instrucoes_audiencia: { ativo: f.aud_ativo.checked, horas: Number(f.aud_horas.value) },
+    janela: { ini: f.jan_ini.value, fim: f.jan_fim.value }, expediente: { ini: f.exp_ini.value, fim: f.exp_fim.value }, pausa_horas: Number(f.pausa_horas.value) });
+  if (!r.ok) alert(r.dados?.erro);
+};
+async function carregarFila() {
+  const r = await api('GET', '/api/whatsapp/fila'); const fila = r.dados?.fila || [];
+  $('#wa-fila').replaceChildren(fila.length ? el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['cliente', 'tipo', 'situação', 'criado', ''].map((x) => el('th', {}, x))),
+    ...fila.slice(0, 15).map((x) => el('tr', {}, el('td', {}, x.cliente_nome || ''), el('td', {}, x.tipo), el('td', {}, x.situacao, x.erro ? el('div', { class: 'meta' }, x.erro) : ''), el('td', {}, quando(x.criado_em)),
+      el('td', {}, el('button', { onclick: () => detalhe('Mensagem da fila', x) }, 'ver'))))))
+    : el('div', { class: 'vazio' }, 'Fila vazia.'));
+}
+$('#wa-fila-enviar').onclick = async () => { const r = await agir('POST', '/api/whatsapp/fila/enviar', {}, { mostrar: false }); detalhe('Fila enviada', r.dados); };
+let todosClientes = [];
+const SIT = { agendado: 'agendado', confirmado: 'confirmado ✅', remarcar: 'pediu remarcar', cancelado: 'cancelado', realizado: 'realizado' };
+async function carregarAgenda() {
+  const [r, ps] = await Promise.all([api('GET', '/api/compromissos'), api('GET', '/api/processos')]);
+  $('#comp-cliente').replaceChildren(...todosClientes.map((c) => el('option', { value: c.id }, c.nome)));
+  const selP = $('#comp-processo'), atual = selP.value;
+  selP.replaceChildren(el('option', { value: '' }, '(sem processo)'), ...(ps.dados?.processos || []).map((p) => el('option', { value: p.id }, p.numero_cnj)));
+  selP.value = atual;
+  const lista = r.dados?.compromissos || [];
+  $('#agenda').replaceChildren(lista.length ? el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['quando', 'tipo', 'cliente', 'situação', 'lembrete', ''].map((x) => el('th', {}, x))),
+    ...lista.map((c) => el('tr', {}, el('td', {}, c.quando), el('td', {}, c.tipo + (c.modalidade === 'online' ? ' (on-line)' : '')), el('td', {}, c.cliente_nome, c.whatsapp_autorizado ? '' : el('div', { class: 'meta' }, 'não autorizou WhatsApp')),
+      el('td', {}, SIT[c.situacao] || c.situacao), el('td', {}, c.lembrete || '—'),
+      el('td', {}, el('button', { onclick: () => abrirCompromisso(c.id) }, 'abrir'), ' ', el('button', { onclick: () => agir('POST', `/api/compromissos/${c.id}/lembrete`) }, 'lembrete agora'))))))
+    : el('div', { class: 'vazio' }, 'Nada marcado.'));
+}
+async function abrirCompromisso(id) {
+  const r = await api('GET', `/api/compromissos/${id}`); if (!r.ok) return detalhe('Compromisso', r.dados);
+  const c = r.dados.compromisso;
+  const extra = el('div', {},
+    el('div', { class: 'acoes', style: 'display:flex;gap:6px;margin:6px 0;flex-wrap:wrap' },
+      ...['confirmar', 'cancelar', 'realizado', 'reabrir', 'lembrete'].map((a) => el('button', { onclick: async () => { await agir('POST', `/api/compromissos/${id}/${a}`, {}, { mostrar: false }); abrirCompromisso(id); } }, a === 'lembrete' ? 'mandar lembrete agora' : a))),
+    el('div', { class: 'meta' }, 'Prévia do lembrete que o cliente recebe:'), el('pre', {}, r.dados.previa_lembrete));
+  detalhe(`${c.tipo} · ${c.cliente_nome} · ${c.quando} · ${SIT[c.situacao] || c.situacao}`, { compromisso: c, fila: r.dados.fila }, extra);
+}
+$('#f-comp').onsubmit = async (e) => {
+  e.preventDefault(); const x = dadosForm(e.target);
+  const r = await agir('POST', '/api/compromissos', { ...x, cliente_id: Number(x.cliente_id), processo_id: x.processo_id ? Number(x.processo_id) : null, inicio: new Date(x.inicio).toISOString() }, { mostrar: false });
+  if (!r.ok) return alert(r.dados?.erro);
+  abrirCompromisso(r.dados.compromisso.id);
+};
+
+// ---------- equipe: papéis, acesso aos processos ----------
+let equipeCache = [];
+const PAPEL = { dono: 'responsável', advogado: 'advogado(a)', estagiario: 'estagiário(a)', secretaria: 'secretaria' };
+async function carregarEquipe() {
+  const r = await api('GET', '/api/equipe'); if (!r.ok) return;
+  equipeCache = r.dados.equipe;
+  const dono = eu?.usuario?.papel === 'dono';
+  $('#equipe').replaceChildren(el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['nome', 'papel', 'processos', ''].map((x) => el('th', {}, x))),
+    ...equipeCache.map((m) => {
+      const acesso = m.papel === 'dono' ? 'todos' : m.papel === 'secretaria' ? 'lista sem conteúdo' : null;
+      const sel = el('select', { onchange: (e) => agir('PATCH', `/api/equipe/${m.id}`, { acesso_processos: e.target.value }, { mostrar: false }) },
+        el('option', { value: 'todos' }, 'todos'), el('option', { value: 'selecionados' }, `selecionados (${m.processos_liberados})`));
+      sel.value = m.acesso_processos;
+      if (!dono) sel.disabled = true;
+      return el('tr', {}, el('td', {}, m.nome, el('div', { class: 'meta' }, m.email), m.ativo ? '' : el('div', { class: 'meta' }, 'desativado')),
+        el('td', {}, PAPEL[m.papel] || m.papel), el('td', {}, acesso || sel),
+        el('td', {}, dono && m.papel !== 'dono' && m.papel !== 'secretaria' ? el('button', { onclick: () => escolherProcessos(m.id) }, 'escolher processos') : '',
+          dono && m.papel !== 'dono' ? el('button', { onclick: () => agir('PATCH', `/api/equipe/${m.id}`, { ativo: !m.ativo }, { mostrar: false }) }, m.ativo ? 'desativar' : 'reativar') : ''));
+    }))));
+}
+async function escolherProcessos(uid) {
+  const r = await api('GET', `/api/equipe/${uid}/processos`); if (!r.ok) return detalhe('Processos', r.dados);
+  const { usuario, processos } = r.dados;
+  const caixas = processos.map((p) => el('input', { type: 'checkbox', value: p.id, ...(p.origem === 'selecao' ? { checked: '' } : {}), ...(p.origem === 'compartilhado' || p.responsavel_id === uid ? { disabled: '' } : {}) }));
+  const extra = el('div', {},
+    el('div', { class: 'meta' }, usuario.acesso_processos === 'todos' ? 'Hoje esta pessoa vê TODOS os processos. Mude para "selecionados" na lista da equipe para valer a escolha abaixo.' : 'Marque o que esta pessoa pode ver. Responsável e compartilhados já valem sozinhos.'),
+    ...processos.map((p, i) => el('div', {}, el('label', {}, caixas[i], ` ${p.numero_cnj} ${p.classe ? '· ' + p.classe : ''}`, p.origem === 'compartilhado' ? ' (compartilhado)' : p.responsavel_id === uid ? ' (é o responsável)' : ''))),
+    el('button', { class: 'primario', style: 'margin-top:6px', onclick: async () => {
+      const ids = caixas.filter((c) => c.checked && !c.disabled).map((c) => Number(c.value));
+      const x = await agir('PUT', `/api/equipe/${uid}/processos`, { processo_ids: ids }, { mostrar: false });
+      if (!x.ok) return alert(x.dados?.erro); escolherProcessos(uid);
+    } }, 'Salvar seleção'));
+  detalhe(`Processos que ${usuario.nome} vê`, { usuario }, extra);
+}
+$('#f-membro').onsubmit = async (e) => {
+  e.preventDefault(); const x = dadosForm(e.target);
+  const r = await agir('POST', '/api/equipe', x, { mostrar: false });
+  if (!r.ok) return alert(r.dados?.erro);
+  e.target.reset();
+  detalhe(`${r.dados.usuario.nome} cadastrado(a)`, r.dados, el('div', { class: 'meta' }, `Senha provisória (passe para a pessoa; ela troca no primeiro acesso): ${r.dados.senha_provisoria}`));
+};
+
+// ---------- cadastros ----------
+async function carregarClientes() {
+  const r = await api('GET', '/api/clientes'); const cs = r.dados?.clientes || []; todosClientes = cs;
+  $('#sel-cliente').replaceChildren(...(cs.length ? cs.map((c) => el('option', { value: c.id }, c.nome)) : [el('option', { value: '' }, '(crie um cliente)')]));
+}
+const criar = (sel, caminho, ajustar = (x) => x) => { $(sel).onsubmit = async (e) => { e.preventDefault(); const r = await agir('POST', caminho, ajustar(dadosForm(e.target))); if (r.ok) e.target.reset(); }; };
+criar('#f-cliente', '/api/clientes', (x) => ({ ...x, whatsapp_autorizado: x.whatsapp_autorizado === 'true' }));
+criar('#f-tarefa', '/api/tarefas');
+criar('#f-prazo', '/api/prazos');
+criar('#f-lead', '/api/leads');
+criar('#f-doc', '/api/documentos-pendentes', (x) => ({ ...x, cliente_id: Number(x.cliente_id) }));
+$('#exemplo').onclick = async () => {
+  const h = hojeISO();
+  const c = await api('POST', '/api/clientes', { nome: 'Cliente Fictício da Silva', telefone: '(11) 90000-0000', whatsapp_autorizado: true });
+  const cid = c.dados?.cliente?.id;
+  await api('POST', '/api/tarefas', { titulo: 'Ligar para o cliente (atrasada)', vencimento: somar(h, -2), ...(cid ? { cliente_id: cid } : {}) });
+  await api('POST', '/api/tarefas', { titulo: 'Revisar petição', vencimento: somar(h, 2) });
+  await api('POST', '/api/prazos', { descricao: 'Contestação (exemplo)', vencimento: somar(h, 1), ...(cid ? { cliente_id: cid } : {}) });
+  await api('POST', '/api/prazos', { descricao: 'Réplica (exemplo)', vencimento: somar(h, 5) });
+  await api('POST', '/api/leads', { nome: 'Fulano Exemplo', mensagem: 'Fui demitido sem receber as verbas.', origem: 'site' });
+  if (cid) await api('POST', '/api/documentos-pendentes', { cliente_id: cid, descricoes: ['RG', 'Comprovante de residência'] });
+  await atualizarTudo();
+};
+
+// ---------- prazo / livre ----------
+$('#f-calc').inicio.value = hojeISO();
+$('#f-calc').onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target;
+  const r = await api('POST', '/api/prazos/calcular', { inicio: f.inicio.value, dias: Number(f.dias.value), dias_uteis: f.dias_uteis.checked });
+  $('#calc').classList.remove('oculto'); $('#calc').textContent = JSON.stringify(r.dados, null, 2);
+};
+$('#f-livre').onsubmit = async (e) => {
+  e.preventDefault(); const f = e.target; const txt = document.querySelector('textarea[name=corpo]').value.trim();
+  let corpo; try { corpo = txt ? JSON.parse(txt) : undefined; } catch { return alert('JSON inválido'); }
+  const r = await api(f.metodo.value, f.caminho.value, corpo);
+  $('#livre').classList.remove('oculto'); $('#livre').textContent = `${r.status}\n${JSON.stringify(r.dados, null, 2)}`;
+};
+
+// ---------- abas e atualização ----------
+document.querySelectorAll('#abas button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#abas button').forEach((x) => x.classList.toggle('ativa', x === b));
+  document.querySelectorAll('[data-painel]').forEach((p) => p.classList.toggle('oculto', p.dataset.painel !== b.dataset.aba));
+});
+$('#r-atualizar').onclick = carregarRadar; $('#r-de').onchange = carregarRadar; $('#r-dias').onchange = carregarRadar;
+$('#limpar-log').onclick = () => $('#log').replaceChildren();
+let ocupado = false;
+async function atualizarTudo() {
+  if (!eu || ocupado) return; ocupado = true;
+  try { await Promise.all([carregarRadar(), carregarProcessos(), carregarIntimacoes(), carregarClientes(), carregarWhatsapp(), carregarFila(), carregarEquipe()]); await carregarAgenda(); } finally { ocupado = false; }
+}
+setInterval(() => { if ($('#auto').checked && !document.hidden) atualizarTudo(); }, 10000);
+iniciar();
+</script>
+</body>
+</html>
