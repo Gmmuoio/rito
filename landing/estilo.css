@@ -42,9 +42,10 @@ em { font-style: italic; }
 .titulo { margin-top: 14px; font-family: var(--fonte-titulo); font-size: clamp(40px, 5.4vw, 78px); line-height: 0.98; text-transform: uppercase; letter-spacing: -0.01em; }
 .titulo em, .topo-titulo em, .contato-titulo em { text-transform: none; color: var(--cobre); }
 
-.botao { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; background: var(--tinta); color: var(--branco); font-size: 13.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; text-decoration: none; white-space: nowrap; transition: transform 0.2s var(--suave), background-color 0.25s, color 0.25s, border-color 0.25s; }
+.botao { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 24px; border-radius: 999px; border: 1px solid transparent; background: var(--tinta); color: var(--branco); font-family: inherit; font-size: 13.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; text-decoration: none; white-space: nowrap; cursor: pointer; transition: transform 0.2s var(--suave), background-color 0.25s, color 0.25s, border-color 0.25s; }
 .botao:hover { background: var(--cobre); }
 .botao:active { transform: scale(0.97); }
+.botao:disabled { opacity: 0.6; cursor: not-allowed; }
 .botao-grande { min-height: 56px; padding: 0 32px; font-size: 14px; }
 .botao-claro { background: var(--branco); color: var(--tinta); }
 .botao-claro:hover { background: var(--cobre-claro); }
@@ -253,29 +254,63 @@ html:not(.js) .palco-trilho, .palco.estatico .palco-trilho { flex-wrap: wrap; tr
   .duvidas details p { padding: 0 0 24px 42px; }
 }
 
-/* ─── 6. Contato ───────────────────────────────────────────────────── */
+/* ─── 6. Contato + Formulário ──────────────────────────────────────── */
 .contato { padding: 0 0 clamp(30px, 4vw, 60px); }
-.contato-painel { position: relative; overflow: hidden; display: grid; padding: clamp(40px, 6vw, 90px); border-radius: 32px; background: radial-gradient(ellipse 55% 75% at 84% 85%, rgba(163, 95, 51, 0.5), transparent 70%), var(--escuro); color: var(--branco); }
-.contato-estatua { position: absolute; right: clamp(-60px, 1vw, 30px); bottom: -12%; width: min(560px, 46%); -webkit-mask-image: linear-gradient(180deg, #000 68%, transparent 95%); mask-image: linear-gradient(180deg, #000 68%, transparent 95%); }
-.contato-texto { position: relative; max-width: 700px; }
+.contato-painel { position: relative; overflow: hidden; display: grid; padding: clamp(36px, 5vw, 76px); border-radius: 32px; background: radial-gradient(ellipse 55% 75% at 84% 85%, rgba(163, 95, 51, 0.45), transparent 70%), var(--escuro); color: var(--branco); }
+.contato-estatua { position: absolute; right: clamp(-60px, 1vw, 30px); bottom: -12%; width: min(520px, 42%); opacity: 0.25; pointer-events: none; -webkit-mask-image: linear-gradient(180deg, #000 68%, transparent 95%); mask-image: linear-gradient(180deg, #000 68%, transparent 95%); }
+.contato-grade { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: clamp(36px, 5vw, 64px); align-items: start; }
+.contato-texto { position: relative; }
 .contato .olho { color: var(--cobre-claro); }
-.contato-titulo { margin-top: 18px; font-family: var(--fonte-titulo); font-size: clamp(48px, 7vw, 108px); line-height: 0.92; text-transform: uppercase; letter-spacing: -0.01em; }
+.contato-titulo { margin-top: 18px; font-family: var(--fonte-titulo); font-size: clamp(44px, 5.8vw, 88px); line-height: 0.92; text-transform: uppercase; letter-spacing: -0.01em; }
 .contato-titulo em { color: var(--cobre-claro); }
 .contato-frase { margin-top: 22px; color: rgba(250, 248, 245, 0.72); }
-.contato-botoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
-.contato-dados { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: clamp(60px, 7vw, 100px); max-width: 54%; }
+.contato-botoes { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.contato-dados { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: clamp(40px, 5vw, 64px); }
 .contato-dados div { padding-top: 16px; border-top: 1px solid rgba(250, 248, 245, 0.2); }
 .contato-dados dt { font-size: 11px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cobre-claro); }
-.contato-dados dd { margin-top: 8px; font-size: 15px; line-height: 1.5; color: rgba(250, 248, 245, 0.85); overflow-wrap: anywhere; }
+.contato-dados dd { margin-top: 8px; font-size: 14.5px; line-height: 1.5; color: rgba(250, 248, 245, 0.85); overflow-wrap: anywhere; }
 .contato-dados a { text-decoration: none; }
 .contato-dados a:hover { color: var(--cobre-claro); }
-@media (max-width: 900px) {
-  .contato-painel { padding-bottom: 360px; border-radius: 24px; }
-  .contato-estatua { width: 340px; max-width: none; right: 50%; translate: 50% 0; bottom: -40px; }
-  .contato-dados { grid-template-columns: 1fr; max-width: none; gap: 0; }
+
+.contato-form { display: grid; gap: 14px; padding: clamp(24px, 3vw, 34px); border-radius: var(--raio); background: rgba(250, 248, 245, 0.06); border: 1px solid rgba(250, 248, 245, 0.14); backdrop-filter: blur(8px); }
+.contato-form h3 { font-family: var(--fonte-titulo); font-size: 32px; line-height: 1.05; color: var(--branco); }
+.contato-form-nota { font-size: 13.5px; color: rgba(250, 248, 245, 0.7); }
+.campo-armadilha { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.campo-duplo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.campo { display: grid; gap: 6px; }
+.campo label { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(250, 248, 245, 0.82); }
+.campo input, .campo select, .campo textarea { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(250, 248, 245, 0.22); background: rgba(15, 12, 10, 0.45); color: var(--branco); font-family: inherit; font-size: 15px; line-height: 1.4; }
+.campo select option { background: #1f1915; color: var(--branco); }
+.campo input::placeholder, .campo textarea::placeholder { color: rgba(250, 248, 245, 0.42); }
+.campo input:focus, .campo select:focus, .campo textarea:focus { outline: none; border-color: var(--cobre-claro); }
+.campo-check { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.45; color: rgba(250, 248, 245, 0.8); cursor: pointer; }
+.campo-check input { margin-top: 3px; accent-color: var(--cobre); width: 16px; height: 16px; flex: none; }
+.campo-check a { color: var(--cobre-claro); text-underline-offset: 3px; }
+.contato-status { min-height: 20px; font-size: 14px; }
+.contato-status.ok { color: #a7f3d0; }
+.contato-status.erro { color: #fca5a5; }
+.contato-status.aviso { color: #fde68a; }
+
+@media (max-width: 960px) {
+  .contato-grade { grid-template-columns: 1fr; }
+  .contato-painel { border-radius: 24px; }
+  .contato-dados { grid-template-columns: 1fr; gap: 0; }
   .contato-dados div { padding: 14px 0; }
 }
+@media (max-width: 560px) {
+  .campo-duplo { grid-template-columns: 1fr; }
+}
 @media (max-width: 760px) { .dentro { width: min(1240px, 100% - 32px); } }
+
+/* ─── Política de Privacidade ──────────────────────────────────────── */
+.privacidade { padding: 130px 0 80px; }
+.privacidade-dentro { max-width: 760px; }
+.privacidade-intro { margin-top: 22px; font-size: 18px; color: var(--tinta-2); }
+.privacidade-bloco { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--linha); }
+.privacidade-bloco h2 { font-family: var(--fonte-titulo); font-size: clamp(28px, 3vw, 38px); line-height: 1.1; margin-bottom: 10px; }
+.privacidade-bloco p { color: var(--tinta-2); }
+.privacidade-bloco a { color: var(--cobre); text-underline-offset: 3px; }
+.privacidade-voltar { margin-top: 44px; }
 
 /* ─── Rodapé ───────────────────────────────────────────────────────── */
 .rodape { position: relative; z-index: 2; background: var(--papel); padding: 40px 0 36px; color: var(--tinta-2); font-size: 13.5px; }

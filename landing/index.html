@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- ✏️ ADAPTE: título da aba e descrição (aparecem no Google) -->
+<!-- ✏️ ADAPTE: dados principais em config.js; textos e áreas abaixo -->
 <title>Seu Escritório · Advocacia em Sua Cidade</title>
 <meta name="description" content="Advocacia em Sua Cidade: família, trabalho, contratos e consumidor, com atendimento presencial e online.">
 <meta name="theme-color" content="#efebe5">
@@ -18,16 +18,15 @@
 
 <!-- ═══════════════ NAVEGAÇÃO ═══════════════ -->
 <nav class="nav" aria-label="Seções">
-  <!-- ✏️ ADAPTE: nome do escritório -->
-  <a class="nav-marca" href="#topo">Seu Escritório</a>
+  <!-- ✏️ ADAPTE: nome do escritório (também em config.js) -->
+  <a class="nav-marca" href="#topo" data-cfg="escritorio">Seu Escritório</a>
   <div class="nav-links">
     <a href="#areas">Áreas</a>
     <a href="#quem">Sobre</a>
     <a href="#como">Como funciona</a>
     <a href="#duvidas">Dúvidas</a>
   </div>
-  <!-- ✏️ ADAPTE: seu WhatsApp (55 + DDD + número, só dígitos). Busque por wa.me: aparece 4 vezes -->
-  <a class="botao" href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20vi%20seu%20site%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener">Fale conosco</a>
+  <a class="botao" href="#contato">Fale conosco</a>
 </nav>
 
 <!-- ═══════════════ 1. TOPO ═══════════════
@@ -41,19 +40,19 @@
   </picture>
   <div class="topo-conteudo">
     <!-- ✏️ ADAPTE: cidade e áreas, título e frase -->
-    <p class="olho">Advocacia · Sua Cidade - UF</p>
+    <p class="olho">Advocacia · <span data-cfg="cidade">Sua Cidade - UF</span></p>
     <h1 class="topo-titulo">Advocacia<br>feita com<br><em>clareza</em></h1>
     <p class="topo-frase">Família, trabalho, contratos e consumidor. Cada caso explicado sem rodeio, do primeiro contato à decisão.</p>
     <div class="topo-botoes">
-      <a class="botao botao-grande" href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20vi%20seu%20site%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener">Marcar uma conversa</a>
+      <a class="botao botao-grande" href="#contato">Marcar uma conversa</a>
       <a class="link-seta" href="#areas">Ver as áreas <span aria-hidden="true">↓</span></a>
     </div>
   </div>
   <!-- ✏️ ADAPTE: três fatos curtos (sem porcentagem de vitória nem preço: regra da OAB) -->
   <ul class="topo-fatos" aria-label="Sobre o escritório">
-    <li><b>OAB/UF</b>000.000</li>
-    <li><b>Desde</b>2010</li>
-    <li><b>Atende</b>presencial e online</li>
+    <li><b>Registro</b><span data-cfg="oab">OAB/UF 000.000</span></li>
+    <li><b>Desde</b><span data-cfg="desde">2010</span></li>
+    <li><b>Atende</b><span data-cfg="atendimento">presencial e online</span></li>
   </ul>
 </header>
 
@@ -135,7 +134,7 @@
       <blockquote class="citacao revela">
         <p>“Antes de falar em processo, eu preciso entender a sua história.”</p>
         <!-- ✏️ ADAPTE: seu nome e OAB -->
-        <footer>Dr. Nome Sobrenome <span>· OAB/UF 000.000</span></footer>
+        <footer>Dr. Nome Sobrenome <span>· <span data-cfg="oab">OAB/UF 000.000</span></span></footer>
       </blockquote>
       <!-- ✏️ ADAPTE: formação, especialização e forma de atendimento -->
       <dl class="fichas revela">
@@ -199,16 +198,16 @@
       <h2 id="duvidas-titulo" class="titulo revela">Antes da<br>primeira conversa</h2>
       <div class="ajuda revela">
         <img src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async">
-        <p><b>Não achou a sua?</b>Mande a pergunta pelo WhatsApp. A resposta vem de quem vai cuidar do caso.</p>
-        <a class="botao botao-claro" href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20tenho%20uma%20d%C3%BAvida." target="_blank" rel="noopener">Perguntar no WhatsApp</a>
+        <p><b>Não achou a sua?</b>Mande a pergunta pelo WhatsApp ou pelo formulário abaixo. A resposta vem de quem vai cuidar do caso.</p>
+        <a class="botao botao-claro" data-cfg-wa="Olá, tenho uma dúvida." href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20tenho%20uma%20d%C3%BAvida." target="_blank" rel="noopener">Perguntar no WhatsApp</a>
       </div>
     </aside>
     <!-- ✏️ ADAPTE: perguntas e respostas. Copie um <details> inteiro para criar mais uma. -->
     <div class="duvidas-lista">
-      <details class="revela" open><summary><span>01</span>Como falo com o escritório?</summary><p>Pelo WhatsApp: é só tocar no botão e mandar uma mensagem contando a situação. Também dá para ligar ou mandar e-mail.</p></details>
+      <details class="revela" open><summary><span>01</span>Como falo com o escritório?</summary><p>Pelo formulário abaixo ou pelo WhatsApp: conte brevemente a situação e escolha o melhor canal para retorno. Também dá para ligar ou mandar e-mail.</p></details>
       <details class="revela"><summary><span>02</span>Preciso levar algum documento?</summary><p>Leve o que tiver sobre o caso: contratos, mensagens, comprovantes, decisões. Se faltar algo, você recebe a lista do que buscar.</p></details>
-      <details class="revela"><summary><span>03</span>Onde fica o escritório?</summary><p>Rua Exemplo, 100, Centro, Sua Cidade - UF. <a href="https://www.google.com/maps" target="_blank" rel="noopener">Ver no mapa</a></p></details>
-      <details class="revela"><summary><span>04</span>Qual é o horário de atendimento?</summary><p>Segunda a sexta, das 9h às 18h, com horário marcado.</p></details>
+      <details class="revela"><summary><span>03</span>Onde fica o escritório?</summary><p><span data-cfg="enderecoLinha1">Rua Exemplo, 100, Centro</span>, <span data-cfg="enderecoLinha2">Sua Cidade - UF</span>. <a href="https://www.google.com/maps" target="_blank" rel="noopener">Ver no mapa</a></p></details>
+      <details class="revela"><summary><span>04</span>Qual é o horário de atendimento?</summary><p><span data-cfg="horarioLinha1">Segunda a sexta</span>, das <span data-cfg="horarioLinha2">9h às 18h</span>, com horário marcado.</p></details>
       <details class="revela"><summary><span>05</span>Há atendimento online?</summary><p>Sim. A conversa pode ser por videochamada, e os documentos chegam por mensagem ou e-mail.</p></details>
       <details class="revela"><summary><span>06</span>Como sei em que pé está o meu caso?</summary><p>A cada andamento importante você recebe um aviso, com o que aconteceu e o que vem depois, em linguagem simples.</p></details>
     </div>
@@ -220,22 +219,77 @@
   <div class="dentro">
     <div class="contato-painel">
       <img class="contato-estatua" src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async" data-mover data-y="-80">
-      <div class="contato-texto">
-        <p class="olho">(05) Contato</p>
-        <h2 id="contato-titulo" class="contato-titulo">Vamos conversar<br>sobre o <em>seu caso</em></h2>
-        <p class="contato-frase">Conte o que aconteceu. Você recebe retorno em até um dia útil.</p>
-        <div class="contato-botoes">
-          <a class="botao botao-cobre botao-grande" href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20vi%20seu%20site%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener">Falar no WhatsApp</a>
-          <!-- ✏️ ADAPTE: e-mail -->
-          <a class="botao botao-contorno-claro botao-grande" href="mailto:contato@seuescritorio.adv.br">Mandar e-mail</a>
+      <div class="contato-grade">
+        <div class="contato-texto">
+          <p class="olho">(05) Contato</p>
+          <h2 id="contato-titulo" class="contato-titulo">Vamos conversar<br>sobre o <em>seu caso</em></h2>
+          <p class="contato-frase">Conte brevemente o que aconteceu. Você recebe retorno em até um dia útil.</p>
+          <div class="contato-botoes">
+            <a class="botao botao-cobre botao-grande" data-cfg-wa="Olá, vi seu site e gostaria de conversar." href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20vi%20seu%20site%20e%20gostaria%20de%20conversar." target="_blank" rel="noopener">Falar no WhatsApp</a>
+            <a class="botao botao-contorno-claro botao-grande" data-cfg-mailto="email" href="mailto:contato@seuescritorio.adv.br">Mandar e-mail</a>
+          </div>
+          <!-- ✏️ ADAPTE: endereço, horário e telefone (também em config.js) -->
+          <dl class="contato-dados">
+            <div><dt>Endereço</dt><dd><span data-cfg="enderecoLinha1">Rua Exemplo, 100, Centro</span><br><span data-cfg="enderecoLinha2">Sua Cidade - UF</span></dd></div>
+            <div><dt>Horário</dt><dd><span data-cfg="horarioLinha1">Segunda a sexta</span><br><span data-cfg="horarioLinha2">9h às 18h</span></dd></div>
+            <div><dt>Telefone</dt><dd><a data-cfg-tel="telefoneLink" href="tel:+5500000000000"><span data-cfg="telefoneExibicao">(00) 00000-0000</span></a><br><a data-cfg-mailto="email" href="mailto:contato@seuescritorio.adv.br"><span data-cfg="email">contato@seuescritorio.adv.br</span></a></dd></div>
+          </dl>
         </div>
+
+        <!-- Formulário conectado a POST /api/publico/contato/:contaId (issue #17) -->
+        <form class="contato-form" id="form-contato" novalidate>
+          <h3>Enviar mensagem</h3>
+          <p class="contato-form-nota">Não informe CPF ou dados sigilosos aqui. Basta o essencial para retornarmos.</p>
+
+          <!-- Campo-armadilha anti-robô (a API descarta silenciosamente se preenchido) -->
+          <div class="campo-armadilha" aria-hidden="true">
+            <label for="contato-site">Site</label>
+            <input id="contato-site" name="site" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="campo">
+            <label for="contato-nome">Nome *</label>
+            <input id="contato-nome" name="nome" type="text" required maxlength="120" autocomplete="name" placeholder="Seu nome">
+          </div>
+
+          <div class="campo-duplo">
+            <div class="campo">
+              <label for="contato-telefone">Telefone / WhatsApp</label>
+              <input id="contato-telefone" name="telefone" type="tel" maxlength="30" autocomplete="tel" placeholder="(00) 00000-0000">
+            </div>
+            <div class="campo">
+              <label for="contato-email">E-mail</label>
+              <input id="contato-email" name="email" type="email" maxlength="200" autocomplete="email" placeholder="voce@exemplo.com">
+            </div>
+          </div>
+
+          <div class="campo">
+            <label for="contato-area">Área de interesse</label>
+            <select id="contato-area" name="area">
+              <option value="">Selecione (opcional)</option>
+              <option value="Família">Família</option>
+              <option value="Trabalhista">Trabalhista</option>
+              <option value="Contratos">Contratos</option>
+              <option value="Consumidor">Consumidor</option>
+              <option value="Outro">Outro assunto</option>
+            </select>
+          </div>
+
+          <div class="campo">
+            <label for="contato-mensagem">Mensagem *</label>
+            <textarea id="contato-mensagem" name="mensagem" rows="3" required maxlength="1800" placeholder="Conte brevemente a situação e o melhor horário para retorno."></textarea>
+          </div>
+
+          <label class="campo-check">
+            <input id="contato-lgpd" name="lgpd" type="checkbox" required>
+            <span>Autorizo o uso destes dados apenas para retorno do meu contato, conforme a <a href="privacidade.html">Política de Privacidade</a>.</span>
+          </label>
+
+          <p class="contato-status" id="contato-status" role="status" aria-live="polite"></p>
+
+          <button class="botao botao-cobre botao-grande" type="submit" id="contato-enviar">Enviar mensagem</button>
+        </form>
       </div>
-      <!-- ✏️ ADAPTE: endereço, horário e telefone -->
-      <dl class="contato-dados">
-        <div><dt>Endereço</dt><dd>Rua Exemplo, 100, Centro<br>Sua Cidade - UF</dd></div>
-        <div><dt>Horário</dt><dd>Segunda a sexta<br>9h às 18h</dd></div>
-        <div><dt>Telefone</dt><dd><a href="tel:+5500000000000">(00) 00000-0000</a><br><a href="mailto:contato@seuescritorio.adv.br">contato@seuescritorio.adv.br</a></dd></div>
-      </dl>
     </div>
   </div>
 </section>
@@ -244,14 +298,15 @@
 <footer class="rodape">
   <div class="dentro">
     <!-- ✏️ ADAPTE: nome e OAB -->
-    <p class="rodape-nome">Seu Escritório</p>
+    <p class="rodape-nome" data-cfg="escritorio">Seu Escritório</p>
     <div class="rodape-linha">
-      <p class="rodape-nota">OAB/UF 000.000 · Conteúdo informativo, conforme o Provimento 205/2021 do Conselho Federal da OAB.<br>Fotos: veja CREDITOS.md · Modelo do <a href="https://github.com/matheusmongarde/rito" target="_blank" rel="noopener">Rito</a></p>
-      <nav class="rodape-links" aria-label="Rodapé"><a href="#areas">Áreas</a><a href="#quem">Sobre</a><a href="#como">Como funciona</a><a href="#duvidas">Dúvidas</a><a href="#topo">Topo ↑</a></nav>
+      <p class="rodape-nota"><span data-cfg="oab">OAB/UF 000.000</span> · Conteúdo informativo, conforme o Provimento 205/2021 do Conselho Federal da OAB.<br>Fotos: veja CREDITOS.md · Modelo do <a href="https://github.com/matheusmongarde/rito" target="_blank" rel="noopener">Rito</a></p>
+      <nav class="rodape-links" aria-label="Rodapé"><a href="#areas">Áreas</a><a href="#quem">Sobre</a><a href="#como">Como funciona</a><a href="#duvidas">Dúvidas</a><a href="privacidade.html">Privacidade</a><a href="#topo">Topo ↑</a></nav>
     </div>
   </div>
 </footer>
 
+<script src="config.js"></script>
 <script src="pagina.js"></script>
 </body>
 </html>

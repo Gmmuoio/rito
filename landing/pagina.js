@@ -1,15 +1,112 @@
-// Comportamentos da página. Não precisa mexer aqui: tudo se ajusta pelo HTML.
+// Comportamentos da página, preenchimento por config.js e envio do formulário para a API do Rito.
 //
 // data-mover            o elemento anda com o scroll (parallax)
 //   data-y="90"         quantos pixels ele desliza enquanto atravessa a tela (negativo = sobe)
 //   data-giro="8"       quantos graus ele gira no mesmo trecho
 //   data-escala="0.06"  quanto ele cresce (0.06 = 6%)
 (function () {
+  const cfg = window.RITO_LANDING || null;
+
+  // Aplica dados de config.js em elementos marcados com data-cfg* (mantém fallback do HTML).
+  if (cfg) {
+    document.querySelectorAll('[data-cfg]').forEach((el) => {
+      const valor = cfg[el.dataset.cfg];
+      if (typeof valor === 'string' && valor.trim()) el.textContent = valor;
+    });
+    if (cfg.whatsapp) {
+      const numero = String(cfg.whatsapp).replace(/\D/g, '');
+      if (numero) {
+        document.querySelectorAll('[data-cfg-wa]').forEach((el) => {
+          const msg = encodeURIComponent(el.dataset.cfgWa || 'Olá, vi seu site e gostaria de conversar.');
+          el.setAttribute('href', `https://wa.me/${numero}?text=${msg}`);
+        });
+      }
+    }
+    if (cfg.email) {
+      document.querySelectorAll('[data-cfg-mailto]').forEach((el) => {
+        el.setAttribute('href', `mailto:${cfg.email}`);
+      });
+    }
+    if (cfg.telefoneLink) {
+      document.querySelectorAll('[data-cfg-tel]').forEach((el) => {
+        el.setAttribute('href', `tel:${cfg.telefoneLink}`);
+      });
+    }
+  }
+
+  // Formulário "Fale conosco" → POST /api/publico/contato/:contaId
+  const form = document.getElementById('form-contato');
+  if (form) {
+    const status = document.getElementById('contato-status');
+    const botao = document.getElementById('contato-enviar');
+    const mostrar = (tipo, texto) => {
+      if (!status) return;
+      status.className = `contato-status ${tipo}`;
+      status.textContent = texto;
+    };
+
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const dados = new FormData(form);
+      const nome = String(dados.get('nome') || '').trim();
+      const telefone = String(dados.get('telefone') || '').trim();
+      const email = String(dados.get('email') || '').trim();
+      const area = String(dados.get('area') || '').trim();
+      const textoLivre = String(dados.get('mensagem') || '').trim();
+      const site = String(dados.get('site') || '');
+      const lgpd = form.querySelector('#contato-lgpd')?.checked;
+
+      if (!nome) return mostrar('erro', 'Informe seu nome.');
+      if (!telefone && !email) return mostrar('erro', 'Informe um telefone ou e-mail para o escritório responder.');
+      if (!textoLivre) return mostrar('erro', 'Escreva uma breve mensagem.');
+      if (!lgpd) return mostrar('erro', 'Confirme o consentimento com a Política de Privacidade para enviar.');
+
+      const apiUrl = String(cfg?.apiUrl || '').replace(/\/+$/, '');
+      const contaId = cfg?.contaId;
+      if (!apiUrl || !contaId) {
+        return mostrar(
+          'aviso',
+          'Formulário pronto: configure apiUrl e contaId em landing/config.js para enviar ao painel (ou use WhatsApp/e-mail ao lado).'
+        );
+      }
+
+      const mensagem = area ? `[${area}] ${textoLivre}` : textoLivre;
+      if (botao) botao.disabled = true;
+      mostrar('', 'Enviando mensagem...');
+
+      try {
+        const res = await fetch(`${apiUrl}/api/publico/contato/${encodeURIComponent(String(contaId))}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nome,
+            telefone: telefone || undefined,
+            email: email || undefined,
+            mensagem,
+            site,
+            consentimento: true,
+            politica_versao: '2026-12',
+          }),
+        });
+        const corpo = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(corpo?.erro || `Não foi possível enviar agora (HTTP ${res.status}).`);
+        }
+        form.reset();
+        mostrar('ok', corpo?.mensagem || 'Mensagem enviada. O escritório vai responder pelo contato informado.');
+      } catch (err) {
+        mostrar('erro', err instanceof Error ? err.message : 'Falha de conexão. Tente pelo WhatsApp ou e-mail.');
+      } finally {
+        if (botao) botao.disabled = false;
+      }
+    });
+  }
+
+  // Animações e scroll da landing (só roda quando há elementos na página)
   const raiz = document.documentElement;
   const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const largo = matchMedia('(min-width: 821px)');
 
-  // Textos e cartões aparecem ao entrar na tela, um depois do outro.
   const io = new IntersectionObserver(
     (itens) => itens.forEach((i) => { if (i.isIntersecting) { i.target.classList.add('visto'); io.unobserve(i.target); } }),
     { rootMargin: '0px 0px -8% 0px' }
@@ -30,7 +127,6 @@
   }));
   if (calmo && palco) palco.classList.add('estatico');
 
-  // A faixa "Como funciona" tem a altura exata para os cartões passarem de ponta a ponta.
   let percurso = 0;
   function medir() {
     if (!palco || calmo || !largo.matches) { if (palco) palco.style.height = ''; percurso = 0; return; }
@@ -43,16 +139,15 @@
   function atualizar() {
     pedido = false;
     const alto = innerHeight;
-    const meioNav = nav.offsetHeight / 2;
-
-    nav.classList.toggle('rolou', scrollY > 20);
-    nav.classList.toggle('no-escuro', escuras.some((s) => { const r = s.getBoundingClientRect(); return r.top <= meioNav && r.bottom >= meioNav; }));
+    if (nav && topo) {
+      const meioNav = nav.offsetHeight / 2;
+      nav.classList.toggle('rolou', scrollY > 20);
+      nav.classList.toggle('no-escuro', escuras.some((s) => { const r = s.getBoundingClientRect(); return r.top <= meioNav && r.bottom >= meioNav; }));
+    }
     raiz.style.setProperty('--rolagem', Math.round(scrollY));
 
-    // Topo: --h vai de 0 a 1 enquanto a página sobe por cima dele.
     if (topo && !calmo) topo.style.setProperty('--h', Math.min(1, scrollY / alto).toFixed(4));
 
-    // Como funciona: os cartões andam para o lado.
     if (palco && percurso) {
       const r = palco.getBoundingClientRect();
       const p = Math.min(1, Math.max(0, -r.top / (r.height - alto)));
@@ -60,7 +155,6 @@
       palco.style.setProperty('--desloca', (p * percurso).toFixed(1));
     }
 
-    // Parallax: t vai de -1 (elemento embaixo da tela) a 1 (em cima).
     for (const m of moveis) {
       const r = m.el.parentElement.getBoundingClientRect();
       if (r.bottom < -alto || r.top > alto * 2) continue;
