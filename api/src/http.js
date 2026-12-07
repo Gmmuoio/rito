@@ -18,13 +18,13 @@ export function enviar(res, status, corpo, cabecalhos = {}) {
 }
 
 const LIMITE_CORPO = 256 * 1024;
-export async function lerJson(req) {
+export async function lerJson(req, limite = LIMITE_CORPO) {
   if (req.method === 'GET' || req.method === 'HEAD') return {};
   let tamanho = 0;
   const partes = [];
   for await (const p of req) {
     tamanho += p.length;
-    if (tamanho > LIMITE_CORPO) falha(413, 'Conteúdo grande demais.');
+    if (tamanho > limite) falha(413, 'Conteúdo grande demais.');
     partes.push(p);
   }
   if (!tamanho) return {};

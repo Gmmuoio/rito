@@ -32,3 +32,5 @@ Thumbs.db
 .banco-local/
 # Sessões do WhatsApp (credenciais)
 .whatsapp-sessoes/
+# Documentos privados enviados via API
+.documentos-privados/

@@ -145,6 +145,10 @@ concordar em receber pelo WhatsApp).
 | `POST /api/publico/contato/:contaId` | formulário da landing (sem login): vira lead do escritório |
 | `GET/POST /api/documentos-pendentes` · `POST .../:id/recebido\|cancelar\|reabrir\|cobrar` | `cobrar` devolve a mensagem pronta com todos os pendentes do cliente |
 | `GET/POST /api/clientes` · `GET/PATCH /api/clientes/:id` | CPF/CNPJ validado; a ficha traz processos, documentos e tarefas |
+| `GET/POST /api/honorarios` · `GET/PATCH /api/honorarios/:id` · `POST .../pagamentos` | (só o dono) contratos fixos, parcelados ou de êxito, pagamentos e resumo da carteira (#25) |
+| `GET/POST /api/documentos` · `GET /api/documentos/:id/download` | cofre privado (validação por magic bytes, até 5 MB, RLS) com adendos imutáveis via `documento_pai_id` (#24) |
+| `GET /api/auditoria` | (só o dono) trilha somente-inclusão bloqueada contra UPDATE/DELETE no banco (#27) |
+| `GET /api/clientes/:id/exportar` · `POST /api/clientes/:id/anonimizar` | exportação JSON completa e anonimização com confirmação + auditoria (LGPD, #30) |
 
 ## Como o monitoramento funciona
 
