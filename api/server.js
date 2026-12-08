@@ -26,6 +26,10 @@ import { rotasHonorarios } from './src/rotas-honorarios.js';
 import { rotasDocumentos } from './src/rotas-documentos.js';
 import { rotasAuditoria, registrarAuditoria } from './src/auditoria.js';
 import { rotasLgpd } from './src/rotas-lgpd.js';
+import { rotasCasos } from './src/rotas-casos.js';
+import { rotasCobranca } from './src/rotas-cobranca.js';
+import { rotasApontamentos } from './src/rotas-apontamentos.js';
+import { rotasFaturas } from './src/rotas-faturas.js';
 
 const PASTA = path.dirname(fileURLToPath(import.meta.url));
 const ORIGENS = new Set(String(process.env.CORS_ORIGENS || '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -38,7 +42,7 @@ function enviarHud(res, arquivo = 'index.html') {
   fs.createReadStream(path.join(PASTA, 'hud', arquivo)).pipe(res);
 }
 
-const ROTAS_LOGADO = [rotasConta, rotasIntegracoes, rotasRadar, rotasIntimacoes, rotasSecretaria, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasProcessos, rotasEscritorio, rotasAjustes];
+const ROTAS_LOGADO = [rotasConta, rotasIntegracoes, rotasRadar, rotasIntimacoes, rotasSecretaria, rotasWhatsapp, rotasConsultas, rotasWebhooks, rotasHonorarios, rotasDocumentos, rotasAuditoria, rotasLgpd, rotasCasos, rotasCobranca, rotasApontamentos, rotasFaturas, rotasProcessos, rotasEscritorio, rotasAjustes];
 
 const LIMITE_UPLOAD_JSON = 8 * 1024 * 1024;
 
@@ -51,7 +55,7 @@ function contentDispositionSeguro(nome) {
 function resumirParaAuditoria(caminho, metodo, dados) {
   if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(metodo)) return null;
   // Rotas que já gravam auditoria detalhada no próprio módulo
-  if (caminho.startsWith('/api/honorarios') || caminho.startsWith('/api/documentos') || caminho.endsWith('/anonimizar')) return null;
+  if (caminho.startsWith('/api/honorarios') || caminho.startsWith('/api/documentos') || caminho.startsWith('/api/casos') || caminho.startsWith('/api/categorias-profissionais') || caminho.startsWith('/api/tabelas-honorarios') || caminho.startsWith('/api/apontamentos') || caminho.startsWith('/api/faturas') || caminho.endsWith('/faturamento') || caminho.startsWith('/api/faturamento/') || caminho.endsWith('/anonimizar')) return null;
   // Sem gravar dados pessoais (nome/CPF/e-mail) na auditoria imutável: apenas IDs e estados (LGPD).
   if (caminho === '/api/clientes' && metodo === 'POST') return { acao: 'cliente.criar', entidade: 'cliente', entidadeId: dados?.cliente?.id, depois: { cliente_id: dados?.cliente?.id, tipo_pessoa: dados?.cliente?.tipo_pessoa } };
   if (/^\/api\/clientes\/\d+$/.test(caminho) && metodo === 'PATCH') return { acao: 'cliente.editar', entidade: 'cliente', entidadeId: dados?.cliente?.id, depois: { cliente_id: dados?.cliente?.id, ativo: dados?.cliente?.ativo } };

@@ -18,6 +18,7 @@ export interface SessaoRito {
     advogado: boolean;
     admin: boolean;
     processos: 'todos' | 'selecionados';
+    faturamento?: Array<'aprovar_horas' | 'aprovar_horas_todos' | 'faturar' | 'gerir_cobranca'>;
   };
 }
 
@@ -210,7 +211,7 @@ export interface Honorario {
   processo_id: number | null;
   numero_cnj: string | null;
   descricao: string;
-  modalidade: 'fixo' | 'parcelado' | 'exito';
+  modalidade: 'fixo' | 'parcelado' | 'exito' | 'fatura';
   valor_total_centavos: number;
   recebido_centavos: number;
   em_aberto_centavos: number;

@@ -1,8 +1,9 @@
 // Rotas de Honorários: o combinado e o recebido (Issue #25).
-// Na v1 o financeiro fica restrito ao responsável pelo escritório (dono), com isolamento RLS por conta.
+// Acesso: o dono e quem tem a permissão faturar (com acesso a todos os processos), com isolamento RLS por conta.
+// Contas com modalidade 'fatura' nascem do faturamento (#58): cancelar é pela fatura, não aqui.
 import { linha, linhas, query, transacao } from './db.js';
 import { data, falha, inteiro, opcao, texto } from './http.js';
-import { exigirDono } from './auth.js';
+import { exigirFaturar } from './rotas-cobranca.js';
 import { hoje } from './datas.js';
 import { registrarAuditoria } from './auditoria.js';
 
@@ -57,7 +58,7 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
   let r;
 
   if (caminho === '/api/honorarios' && m === 'GET') {
-    exigirDono(u);
+    await exigirFaturar(u);
     const vals = [];
     const where = [];
     const cli = inteiro(params.get('cliente'), { campo: 'cliente' });
@@ -83,7 +84,7 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
   }
 
   if (caminho === '/api/honorarios' && m === 'POST') {
-    exigirDono(u);
+    await exigirFaturar(u);
     const clienteId = inteiro(corpo.cliente_id, { campo: 'o cliente', obrigatorio: true });
     if (!(await linha('SELECT 1 FROM clientes WHERE id = $1', [clienteId]))) falha(400, 'Cliente não encontrado.');
     const processoId = inteiro(corpo.processo_id, { campo: 'processo' });
@@ -106,7 +107,7 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
   }
 
   if ((r = caminho.match(/^\/api\/honorarios\/(\d+)$/))) {
-    exigirDono(u);
+    await exigirFaturar(u);
     const id = Number(r[1]);
     const atual = await linha(`${SELECT_HONORARIO} WHERE h.id = $1`, [id]);
     if (!atual) falha(404, 'Honorário não encontrado.');
@@ -122,12 +123,28 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     if (m === 'PATCH') {
       const sets = [];
       const vals = [id];
-      if (corpo.situacao !== undefined) { vals.push(opcao(corpo.situacao, SITUACOES, { campo: 'situação' })); sets.push(`situacao = $${vals.length}`); }
+      if (corpo.situacao !== undefined) {
+        const sit = opcao(corpo.situacao, SITUACOES, { campo: 'situação' });
+        if (sit === 'cancelado' && atual.situacao !== 'cancelado') {
+          // cancelar aqui deixaria a fatura emitida e as horas presas a ela
+          const f = await linha(`SELECT numero FROM faturas WHERE honorario_id = $1 AND situacao = 'emitida'`, [id]);
+          if (f) falha(409, `Esta conta veio da fatura nº ${f.numero}. Cancele a fatura em Faturamento; a conta é cancelada junto.`, { fatura_numero: f.numero });
+        }
+        // reabrir a conta de uma fatura cancelada cobraria de novo horas já liberadas (e talvez refaturadas)
+        if (atual.modalidade === 'fatura' && atual.situacao === 'cancelado' && sit !== 'cancelado') {
+          falha(409, 'Esta conta é de uma fatura cancelada e não pode ser reaberta. Emita uma nova fatura em Faturamento.');
+        }
+        vals.push(sit);
+        sets.push(`situacao = $${vals.length}`);
+      }
       if (corpo.vencimento !== undefined) { vals.push(data(corpo.vencimento, { campo: 'vencimento' })); sets.push(`vencimento = $${vals.length}`); }
       if (corpo.observacoes !== undefined) { vals.push(texto(corpo.observacoes, { campo: 'observações', max: 2000 })); sets.push(`observacoes = $${vals.length}`); }
       if (!sets.length) falha(400, 'Nada para alterar.');
       sets.push('atualizado_em = now()');
-      await query(`UPDATE honorarios SET ${sets.join(', ')} WHERE id = $1`, vals);
+      // só grava se a situação ainda é a que foi lida (ex.: fatura cancelada ao mesmo tempo)
+      vals.push(atual.situacao);
+      const alterado = await query(`UPDATE honorarios SET ${sets.join(', ')} WHERE id = $1 AND situacao = $${vals.length}`, vals);
+      if (!alterado.rowCount) falha(409, 'A conta mudou enquanto você editava (pagamento ou fatura). Atualize a tela.');
       const depois = formatarContrato(await linha(`${SELECT_HONORARIO} WHERE h.id = $1`, [id]), hoje());
       await registrarAuditoria({ usuario: u, acao: 'honorario.editar', entidade: 'honorario', entidadeId: id, antes: { situacao: atual.situacao, vencimento: atual.vencimento }, depois: { situacao: depois.situacao, vencimento: depois.vencimento }, req });
       return [200, { honorario: depois }];
@@ -135,7 +152,7 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
   }
 
   if ((r = caminho.match(/^\/api\/honorarios\/(\d+)\/pagamentos$/)) && m === 'POST') {
-    exigirDono(u);
+    await exigirFaturar(u);
     const id = Number(r[1]);
     const h = await linha(`${SELECT_HONORARIO} WHERE h.id = $1`, [id]);
     if (!h) falha(404, 'Honorário não encontrado.');
@@ -145,6 +162,9 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     const forma = opcao(corpo.forma, FORMAS, { campo: 'forma de pagamento', padrao: 'pix' });
     const observacoes = texto(corpo.observacoes, { campo: 'observações', max: 500 });
     const pg = await transacao(async () => {
+      // trava o contrato: um cancelamento (ex.: de fatura) ao mesmo tempo não deixa pagamento em contrato cancelado
+      const atual = await linha('SELECT situacao FROM honorarios WHERE id = $1 FOR UPDATE', [id]);
+      if (atual.situacao === 'cancelado') falha(400, 'Não dá para lançar pagamento em contrato cancelado.');
       const novo = await linha(
         `INSERT INTO honorarios_pagamentos (honorario_id, valor_centavos, data_pagamento, forma, observacoes, criado_por)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
@@ -159,6 +179,28 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     const atualizado = formatarContrato(await linha(`${SELECT_HONORARIO} WHERE h.id = $1`, [id]), hoje());
     await registrarAuditoria({ usuario: u, acao: 'honorario.pagamento', entidade: 'honorario', entidadeId: id, depois: { pagamento_id: pg.id, valor_centavos: valorCentavos, forma, data_pagamento: dataPg }, req });
     return [201, { pagamento: pg, honorario: atualizado }];
+  }
+
+  // estorno: remove o pagamento (fica na auditoria com valor, forma e data) e reabre a conta quitada
+  if ((r = caminho.match(/^\/api\/honorarios\/(\d+)\/pagamentos\/(\d+)$/)) && m === 'DELETE') {
+    await exigirFaturar(u);
+    const id = Number(r[1]);
+    const pgId = Number(r[2]);
+    const removido = await transacao(async () => {
+      const h = await linha('SELECT situacao, valor_total_centavos FROM honorarios WHERE id = $1 FOR UPDATE', [id]);
+      if (!h) falha(404, 'Honorário não encontrado.');
+      if (h.situacao === 'cancelado') falha(400, 'Não dá para estornar pagamento de contrato cancelado. Reabra o contrato antes.');
+      const pg = await linha('DELETE FROM honorarios_pagamentos WHERE id = $1 AND honorario_id = $2 RETURNING id, valor_centavos, forma, data_pagamento', [pgId, id]);
+      if (!pg) falha(404, 'Pagamento não encontrado.');
+      const soma = Number((await linha('SELECT COALESCE(sum(valor_centavos), 0)::bigint AS s FROM honorarios_pagamentos WHERE honorario_id = $1', [id])).s);
+      if (h.situacao === 'quitado' && soma < Number(h.valor_total_centavos)) {
+        await query(`UPDATE honorarios SET situacao = 'aberto', atualizado_em = now() WHERE id = $1`, [id]);
+      }
+      return pg;
+    });
+    const atualizado = formatarContrato(await linha(`${SELECT_HONORARIO} WHERE h.id = $1`, [id]), hoje());
+    await registrarAuditoria({ usuario: u, acao: 'honorario.estorno', entidade: 'honorario', entidadeId: id, antes: { pagamento_id: removido.id, valor_centavos: Number(removido.valor_centavos), forma: removido.forma, data_pagamento: removido.data_pagamento }, depois: { situacao: atualizado.situacao }, req });
+    return [200, { honorario: atualizado }];
   }
 
   return null;

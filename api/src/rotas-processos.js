@@ -27,7 +27,7 @@ function apresentar(p, u, clientes = []) {
   const base = {
     id: p.id, numero_cnj: p.numero_cnj, tribunal: p.tribunal, segmento: SEGMENTOS[p.segmento] || null,
     clientes, responsavel: p.responsavel_id ? { id: p.responsavel_id, nome: p.responsavel_nome } : null,
-    arquivado: !!p.arquivado_em,
+    arquivado: !!p.arquivado_em, caso_id: p.caso_id ?? null,
   };
   if (!ehJuridico(u)) return base;
   return {

@@ -31,6 +31,7 @@ const ROTULO_MODALIDADE: Record<Honorario['modalidade'], string> = {
   fixo: 'Fixo',
   parcelado: 'Parcelado',
   exito: 'Êxito',
+  fatura: 'Fatura',
 };
 
 export function PaginaHonorarios() {

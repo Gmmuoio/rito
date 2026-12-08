@@ -105,7 +105,7 @@ async function usuarioDoToken(req) {
   const m = String(req.headers.authorization || '').match(/^Bearer ritopat_(\d+)_([A-Za-z0-9_-]{20,100})$/);
   if (!m) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
     FROM tokens_api t JOIN usuarios u ON u.id = t.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE t.id = $1 AND t.revogado_em IS NULL AND (t.expira_em IS NULL OR t.expira_em > now()) AND u.ativo AND c.ativo AND t.conta_id = u.conta_id`, [Number(m[1])]);
   const t = rows[0];
@@ -122,7 +122,7 @@ export async function usuarioDaRequisicao(req) {
   const token = lerCookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, c.nome AS conta_nome, s.id AS sessao,
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, c.nome AS conta_nome, s.id AS sessao,
       s.expira_em < LOCALTIMESTAMP(0) + make_interval(days => $2) AS renovar
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE s.id = $1 AND s.expira_em > LOCALTIMESTAMP(0) AND u.ativo AND c.ativo
@@ -137,7 +137,9 @@ const publico = (u) => ({
   usuario: { id: u.id, nome: u.nome, email: u.email, papel: u.papel, papel_rotulo: PAPEIS[u.papel].rotulo, oab: u.oab || null },
   conta: { id: u.conta_id, nome: u.conta_nome },
   permissoes: { juridico: PAPEIS[u.papel].juridico, advogado: PAPEIS[u.papel].advogado, admin: PAPEIS[u.papel].admin,
-    processos: veTodosProcessos(u) ? 'todos' : 'selecionados' },
+    processos: veTodosProcessos(u) ? 'todos' : 'selecionados',
+    // permissões extras do faturamento (#58); o dono tem todas. O painel usa só para mostrar menus: a API confere de novo.
+    faturamento: u.papel === 'dono' ? ['aprovar_horas', 'aprovar_horas_todos', 'faturar', 'gerir_cobranca'] : (u.permissoes_extras || []) },
 });
 
 // ---------- rotas sem login: /api/auth/* ----------
