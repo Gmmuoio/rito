@@ -6,7 +6,7 @@ Frontend enxuto do escritório, construído direto sobre a [`api/`](../api/READM
 
 - **Linguagem:** TypeScript
 - **Frontend:** React 19 + Vite + Tailwind CSS v4 + Lucide Icons (tudo MIT)
-- **Backend e banco:** [`api/`](../api/README.md) (Node.js 22+ + PostgreSQL com RLS)
+- **Backend e banco:** [`api/`](../api/README.md) (Node.js 22.13+ e PostgreSQL com RLS)
 - **Login:** sessão por cookie `HttpOnly` da própria `api/` (`/api/auth/*` e `/api/eu`)
 
 ## Pré-requisitos
@@ -28,11 +28,14 @@ cd rito
 Instale os pacotes usando `npm ci` (usa os `package-lock.json` do projeto e evita variação de versões):
 
 ```sh
-cd api && npm ci
-cd ../painel && npm ci
+cd api
+npm ci
+cd ../painel
+npm ci
+cd ..
 ```
 
-*(No Windows PowerShell, se `&&` ou `npm` der erro de política de execução, veja [Erros comuns e como resolver](#erros-comuns-e-como-resolver).)*
+*(O `cd ..` ao final volta para a raiz do projeto para o próximo passo. No Windows PowerShell, se `npm` der erro de política de execução, veja [Erros comuns e como resolver](#erros-comuns-e-como-resolver).)*
 
 ### 2. Configure o `.env` da API
 
@@ -77,16 +80,16 @@ PG_MAX_CONEXOES=1
 ### 4. Crie um escritório de teste (dados fictícios / seed)
 
 1. Abra `http://127.0.0.1:5173`, clique em **Criar escritório** (sempre com dados fictícios!) e entre no Radar.
-2. Opcional (popular com massa de teste): com a API rodando fora de produção, abra `http://127.0.0.1:3000/` (HUD de teste da API) e clique em **Popular com dados fictícios** para gerar processos, prazos e movimentações de exemplo. *(O script `npm run seed` via CLI acompanha a issue #32 / PR #51.)*
+2. Opcional (popular com massa de teste): com a API rodando fora de produção, abra `http://127.0.0.1:3000/` (HUD de teste da API) e clique em **Popular com dados fictícios** para gerar cliente, tarefa, prazo, lead e documento pendente de exemplo (não cria processo nem movimentação). *(O script `npm run seed` via CLI acompanha a issue #32 / PR #51.)*
 
 ## Erros comuns e como resolver
 
-- **Windows PowerShell bloqueando `npm` (`npm.ps1 não pode ser carregado...`):**  
-  Use `npm.cmd` no lugar de `npm` (ex.: `npm.cmd ci`, `npm.cmd run banco-local`, `npm.cmd start`, `npm.cmd run dev`), ou rode pelo Git Bash / Prompt de Comando (`cmd`).
+- **Windows PowerShell bloqueando `npm` ou recusando `&&`:**  
+  No Windows PowerShell 5.1, `&&` não é suportado — rode um comando por linha (ou use `;`). Se aparecer erro em `npm.ps1`, use `npm.cmd` no lugar de `npm` (ex.: `npm.cmd ci`, `npm.cmd run banco-local`, `npm.cmd start`, `npm.cmd run dev`), ou rode pelo Git Bash / Prompt de Comando (`cmd`).
 - **`ECONNREFUSED 127.0.0.1:5433` ou API não conecta ao banco:**  
   Confirme se o Terminal 1 (`npm run banco-local`) já terminou de subir antes de rodar `npm start`, e se `DATABASE_URL`, `DB_PAPEL=rito_app` e `PG_MAX_CONEXOES=1` estão preenchidos em `api/.env`.
 - **`npm 12` recusando pacotes (`Fetching packages of type "remote" have been disabled`):**  
-  Use `npm ci` com o `package-lock.json` versionado. Se precisar instalar um pacote novo com `npm install`, use `npm install --allow-remote=all`.
+  Use `npm ci` (os `package-lock.json` do projeto resolvem 100% dos pacotes pelo registro oficial do npm).
 - **Rodando em Docker / Dev Container (não abre no navegador do host):**  
   Por padrão, API e Vite escutam só em `127.0.0.1`. Dentro de container, suba a API com `HOST=0.0.0.0` e o painel com `npm run dev -- --host 0.0.0.0` (mantendo as portas publicadas apenas em `127.0.0.1` do host).
 - **Erro ao chamar `/api` no painel:**  
