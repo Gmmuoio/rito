@@ -34,3 +34,7 @@ Thumbs.db
 .whatsapp-sessoes/
 # Documentos privados enviados via API
 .documentos-privados/
+# Backups cifrados locais (nunca vão para o Git)
+backups/
+*.ritobkp
+*.ritobkp.*.parcial

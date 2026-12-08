@@ -315,6 +315,87 @@ revogada. O painel chama, com `Authorization: Bearer <chave>` (servidor a servid
 | `POST /api/integracao/whatsapp/saida/:id` | `{ ok: true, wa_id? }` ou `{ ok: false, erro }`: confirma. Sem confirmação em 2 min, a mensagem volta para a fila |
 | `GET/POST /api/integracoes` · `DELETE /api/integracoes/:id` | (com login, só o responsável) listar, gerar e revogar chaves |
 
+## Backup e restauração
+
+O Rito guarda dados em dois lugares: no **PostgreSQL** e na pasta de **documentos privados** (`DOCS_PASTA`, padrão
+`api/.documentos-privados`). O backup automático de bancos gerenciados (Supabase, Neon, RDS) costuma cobrir só o
+banco e por uma janela limitada (em geral 7 a 30 dias, conforme o plano) — **ele não copia os arquivos em disco**.
+
+Por isso a API traz dois comandos que juntam o dump completo do banco (`pg_dump --format=custom`) e a pasta
+`DOCS_PASTA` num único arquivo `.ritobkp` cifrado com **AES-256-GCM** (chave derivada via `scrypt`), conferindo o
+`sha256` de cada documento na hora de gravar e na hora de restaurar (`src/backup.js`, Issue #31).
+
+### Pré-requisitos
+
+- **PostgreSQL 15+ de verdade** com as ferramentas `pg_dump`, `pg_restore`, `psql` e `tar` no `PATH` (não roda sobre
+  `npm run banco-local` / PGlite).
+- **`RITO_CHAVE_BACKUP`** no `.env` com pelo menos 16 caracteres (ex.:
+  `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`). **Guarde essa chave fora do servidor**,
+  num cofre de senhas separado do arquivo `.ritobkp`: sem ela ninguém abre o backup.
+- **`BACKUP_DATABASE_URL`** (opcional): se o `DATABASE_URL` da aplicação usa um usuário restrito sem `BYPASSRLS`, aponte
+  `BACKUP_DATABASE_URL` para um usuário superusuário ou com `BYPASSRLS` — do contrário a RLS esconderia linhas e o
+  script recusa fazer backup incompleto. **Quando definido, ele vale no lugar do `DATABASE_URL`** (inclusive o que está no
+  `.env`), tanto no backup quanto na restauração.
+- Variáveis `PG*` soltas no ambiente (`PGUSER`, `PGPASSWORD`, `PGSSLMODE`...) são ignoradas: vale só o endereço.
+
+### Fazer o backup
+
+```sh
+cd api
+npm run backup                              # grava em api/backups/rito-AAAA-MM-DD-HH-MM-SS.ritobkp (hora em UTC)
+npm run backup -- /mnt/cofre/rito-hoje.ritobkp   # ou num caminho escolhido
+```
+
+- O backup nunca sobrescreve um arquivo existente e só recebe o nome final depois de cifrado por inteiro.
+- **Fica fora do `.ritobkp`:** o `.env` e as sessões do WhatsApp (`.whatsapp-sessoes/` ou `WA_PASTA`; depois de
+  restaurar, conecte de novo pelo QR code). Guarde a `RITO_CHAVE_SEGREDOS` no cofre de senhas: sem ela, as chaves de API
+  guardadas no banco restaurado não abrem.
+- A pasta de documentos só pode ter arquivos e pastas comuns: se houver um atalho (link simbólico) dentro dela, o backup
+  é recusado.
+- Se algum documento registrado no banco estiver faltando ou com conteúdo diferente, o `.ritobkp` **é gravado mesmo
+  assim**, mas o comando mostra `ATENÇÃO` com a lista e termina com código de saída `1`: configure o alerta do agendador
+  para disparar com qualquer saída diferente de `0`. A restauração faz a mesma conferência e se comporta igual.
+- Em produção, agende `npm run backup` todo dia (cron ou timer do systemd), envie o `.ritobkp` para armazenamento fora
+  do servidor (outro provedor/bucket) e mantenha pelo menos 30 cópias diárias.
+
+### Restaurar do zero (testado apagando banco e documentos)
+
+A restauração **sempre** exige um banco vazio e uma pasta `DOCS_PASTA` vazia: ela nunca apaga nem mistura dados que já
+estão no ar.
+
+1. **Prepare o destino.** Conecte no banco de manutenção (`postgres`) do servidor novo passando a senha por
+   variável, nunca dentro do endereço na linha de comando (endereço com senha aparece para outros usuários no `ps`):
+   ```sh
+   export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=postgres
+   read -rs PGPASSWORD && export PGPASSWORD      # digite a senha (não fica no histórico)
+   psql -d postgres -c "CREATE ROLE rito_app NOLOGIN;"     # só se a aplicação usa DB_PAPEL=rito_app
+   psql -d postgres -c "CREATE DATABASE rito_restaurado;"
+   unset PGHOST PGPORT PGUSER PGPASSWORD
+   ```
+   Escolha também uma pasta vazia (ou que ainda não existe) para os documentos. A restauração deixa essa pasta com
+   permissão `700` (só o dono do processo lê).
+2. **Aponte as variáveis e rode a restauração:**
+   ```sh
+   cd api
+   BACKUP_DATABASE_URL="postgres://postgres@127.0.0.1:5432/rito_restaurado?sslmode=disable" \
+   DOCS_PASTA="/caminho/documentos-restaurados" \
+   RITO_CHAVE_BACKUP="sua-chave-do-cofre" \
+   npm run restaurar -- backups/rito-2026-12-07-18-00-00.ritobkp
+   ```
+3. **Confira o resultado:** o script decifra e valida a integridade (tag GCM) antes de tocar no banco, executa
+   `pg_restore --single-transaction --exit-on-error`, copia os documentos e confere o `sha256` de cada arquivo
+   registrado em `documentos_arquivos`.
+4. **Vire a aplicação** para o banco e a pasta restaurados (`DATABASE_URL` e `DOCS_PASTA`) e suba `npm start`.
+
+### Quem consegue restaurar e quanto tempo leva
+
+- **Quem:** qualquer responsável técnico com acesso ao banco de destino, ao arquivo `.ritobkp` e à `RITO_CHAVE_BACKUP`
+  no cofre de senhas do escritório.
+- **Tempo:** o teste automatizado (`testes/backup.test.js`) cria um PostgreSQL real temporário, popula dois escritórios
+  e documentos, gera o `.ritobkp`, **apaga o banco e a pasta de documentos**, restaura tudo do zero e verifica RLS,
+  triggers de imutabilidade (`auditoria` e `documentos_arquivos`), sequências e SHA-256 — o ciclo completo leva cerca de
+  **2 segundos** em base pequena (em produção escala com o tamanho do banco e dos documentos).
+
 ## DataJud: termos de uso
 
 Uso legal e **não comercial**; o CNJ não garante precisão nem atualidade dos dados; a chave pública pode mudar a

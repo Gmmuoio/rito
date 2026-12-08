@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "migrar": "node --env-file-if-exists=.env scripts/migrar.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js",
+    "restaurar": "node --env-file-if-exists=.env scripts/restaurar.js",
     "test": "node --test --test-concurrency=1 \"testes/*.test.js\"",
     "banco-local": "node scripts/banco-local.js"
   },
