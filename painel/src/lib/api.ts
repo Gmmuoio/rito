@@ -336,10 +336,13 @@ export const radarApi = {
 };
 
 export const clientesApi = {
-  listar: (busca = '') =>
-    api<{ clientes: Cliente[] }>(
-      `/api/clientes${busca.trim() ? `?busca=${encodeURIComponent(busca.trim())}` : ''}`,
-    ),
+  listar: (busca = '', inativos = false) => {
+    const q = new URLSearchParams();
+    if (busca.trim()) q.set('busca', busca.trim());
+    if (inativos) q.set('inativos', '1');
+    const qs = q.toString();
+    return api<{ clientes: Cliente[] }>(`/api/clientes${qs ? `?${qs}` : ''}`);
+  },
   criar: (dados: {
     nome: string;
     tipo_pessoa: 'PF' | 'PJ';
