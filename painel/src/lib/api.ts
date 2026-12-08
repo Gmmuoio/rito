@@ -337,10 +337,11 @@ export const radarApi = {
 };
 
 export const clientesApi = {
-  listar: (busca = '', inativos = false) => {
+  listar: (busca = '', inativos = false, limite?: number) => {
     const q = new URLSearchParams();
     if (busca.trim()) q.set('busca', busca.trim());
     if (inativos) q.set('inativos', '1');
+    if (limite !== undefined) q.set('limite', String(limite));
     const qs = q.toString();
     return api<{ clientes: Cliente[] }>(`/api/clientes${qs ? `?${qs}` : ''}`);
   },

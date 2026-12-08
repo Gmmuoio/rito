@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -77,11 +77,17 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selecionadoId, setSelecionadoId] = useState<number | null>(null);
   const [ficha, setFicha] = useState<FichaCliente | null>(null);
+  const [carregandoFicha, setCarregandoFicha] = useState(false);
+  const [erroFicha, setErroFicha] = useState(false);
   const [prazosCliente, setPrazosCliente] = useState<Prazo[]>([]);
+  const [erroPrazos, setErroPrazos] = useState(false);
   const [honorariosCliente, setHonorariosCliente] = useState<Honorario[]>([]);
+  const [erroHonorarios, setErroHonorarios] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const requisicaoListaRef = useRef(0);
+  const criadoPendenteRef = useRef<{ id: number; nome: string } | null>(null);
 
   // Modal novo cliente
   const [modalNovo, setModalNovo] = useState(false);
@@ -96,6 +102,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
 
   // Edição inline na ficha
   const [editando, setEditando] = useState(false);
+  const [edId, setEdId] = useState<number | null>(null);
   const [edNome, setEdNome] = useState('');
   const [edTipo, setEdTipo] = useState<'PF' | 'PJ'>('PF');
   const [edDoc, setEdDoc] = useState('');
@@ -110,14 +117,16 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
     statusAlvo: 'ativos' | 'inativos' | 'todos' = filtroStatus,
     idPreferido?: number,
   ) {
+    const seq = ++requisicaoListaRef.current;
     setCarregando(true);
     setErro(null);
     try {
       const incluirInativos = statusAlvo !== 'ativos';
       const [cl, ld] = await Promise.all([
-        clientesApi.listar(buscaGlobal, incluirInativos),
+        clientesApi.listar(buscaGlobal, incluirInativos, incluirInativos ? 500 : undefined),
         leadsApi.listar('abertos'),
       ]);
+      if (seq !== requisicaoListaRef.current) return;
       const filtrados =
         statusAlvo === 'inativos'
           ? cl.clientes.filter((c) => !c.ativo)
@@ -126,23 +135,39 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
             : cl.clientes;
       setClientes(filtrados);
       setLeads(ld.leads);
-      const idAtual = idPreferido ?? selecionadoId;
-      if (filtrados.length > 0 && (idAtual === null || !filtrados.some((c) => c.id === idAtual))) {
-        setSelecionadoId(filtrados[0].id);
-      } else if (idPreferido !== undefined && filtrados.some((c) => c.id === idPreferido)) {
+
+      const pendente = criadoPendenteRef.current;
+      criadoPendenteRef.current = null;
+      const idAtual = idPreferido ?? pendente?.id ?? selecionadoId;
+      const idPresente = idAtual !== null && filtrados.some((c) => c.id === idAtual);
+
+      if (pendente && !idPresente) {
+        setSelecionadoId(null);
+        const detalheFiltro = buscaGlobal.trim()
+          ? `pela busca atual ("${buscaGlobal.trim()}")`
+          : 'pelo filtro atual';
+        setAviso(`${pendente.nome} cadastrado, mas oculto ${detalheFiltro}.`);
+      } else if (idPreferido !== undefined && idPresente) {
         setSelecionadoId(idPreferido);
+      } else if (filtrados.length > 0 && (idAtual === null || !idPresente)) {
+        setSelecionadoId(filtrados[0].id);
       } else if (filtrados.length === 0) {
         setSelecionadoId(null);
       }
       onAtualizarResumo?.();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar clientes e contatos.');
+      if (seq === requisicaoListaRef.current) {
+        setErro(err instanceof ErroApi ? err.message : 'Erro ao carregar clientes e contatos.');
+      }
     } finally {
-      setCarregando(false);
+      if (seq === requisicaoListaRef.current) {
+        setCarregando(false);
+      }
     }
   }
 
-  async function focarClienteAtivo(id: number) {
+  async function focarClienteAtivo(id: number, nomeCliente: string) {
+    criadoPendenteRef.current = { id, nome: nomeCliente };
     setSelecionadoId(id);
     setAba('clientes');
     if (filtroStatus !== 'ativos') {
@@ -158,39 +183,70 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
 
   useEffect(() => {
     setEditando(false);
+    setEdId(null);
     setEdErro(null);
     setConfirmarLgpd(false);
+    setFicha(null);
+    setErroFicha(false);
+    setPrazosCliente([]);
+    setErroPrazos(false);
+    setHonorariosCliente([]);
+    setErroHonorarios(false);
     if (!selecionadoId) {
-      setFicha(null);
-      setPrazosCliente([]);
-      setHonorariosCliente([]);
+      setCarregandoFicha(false);
       return;
     }
     let cancelado = false;
+    setCarregandoFicha(true);
     async function carregarFichaCompleta(id: number) {
       try {
         const [fichaRes, prazosRes, honRes] = await Promise.all([
           clientesApi.ficha(id),
-          sessao.permissoes.juridico ? prazosApi.listar('aberto').catch(() => null) : Promise.resolve(null),
-          sessao.permissoes.admin ? honorariosApi.listar(id).catch(() => null) : Promise.resolve(null),
+          sessao.permissoes.juridico
+            ? prazosApi.listar('aberto').then(
+                (dados) => ({ ok: true as const, dados }),
+                () => ({ ok: false as const }),
+              )
+            : Promise.resolve({ ok: true as const, dados: null }),
+          sessao.permissoes.admin
+            ? honorariosApi.listar(id).then(
+                (dados) => ({ ok: true as const, dados }),
+                () => ({ ok: false as const }),
+              )
+            : Promise.resolve({ ok: true as const, dados: null }),
         ]);
         if (cancelado) return;
         setFicha(fichaRes);
         const procIds = new Set(fichaRes.processos.map((p) => p.id));
-        setPrazosCliente(
-          prazosRes
-            ? prazosRes.prazos.filter(
-                (p) => p.cliente_id === id || (p.processo_id !== null && procIds.has(p.processo_id)),
-              )
-            : [],
-        );
-        setHonorariosCliente(honRes ? honRes.honorarios : []);
+        if (!prazosRes.ok) {
+          setErroPrazos(true);
+          setPrazosCliente([]);
+        } else {
+          setErroPrazos(false);
+          setPrazosCliente(
+            prazosRes.dados
+              ? prazosRes.dados.prazos.filter(
+                  (p) => p.cliente_id === id || (p.processo_id !== null && procIds.has(p.processo_id)),
+                )
+              : [],
+          );
+        }
+        if (!honRes.ok) {
+          setErroHonorarios(true);
+          setHonorariosCliente([]);
+        } else {
+          setErroHonorarios(false);
+          setHonorariosCliente(honRes.dados ? honRes.dados.honorarios : []);
+        }
       } catch {
         if (!cancelado) {
           setFicha(null);
+          setErroFicha(true);
           setPrazosCliente([]);
           setHonorariosCliente([]);
         }
+      } finally {
+        if (!cancelado) setCarregandoFicha(false);
       }
     }
     void carregarFichaCompleta(selecionadoId);
@@ -198,6 +254,17 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
       cancelado = true;
     };
   }, [selecionadoId, sessao.permissoes.admin, sessao.permissoes.juridico]);
+
+  function abrirModalNovo() {
+    setNome('');
+    setTipoPessoa('PF');
+    setCpfCnpj('');
+    setTelefone('');
+    setEmail('');
+    setObservacoes('');
+    setErroModal(null);
+    setModalNovo(true);
+  }
 
   async function criarCliente(e: FormEvent) {
     e.preventDefault();
@@ -232,7 +299,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
       setEmail('');
       setObservacoes('');
       setAviso(`Cliente ${res.cliente.nome} cadastrado.`);
-      await focarClienteAtivo(res.cliente.id);
+      await focarClienteAtivo(res.cliente.id, res.cliente.nome);
     } catch (err) {
       setErroModal(err instanceof ErroApi ? err.message : 'Erro ao cadastrar cliente.');
     } finally {
@@ -241,6 +308,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
   }
 
   function abrirEdicao(cli: Cliente) {
+    setEdId(cli.id);
     setEdNome(cli.nome);
     setEdTipo(cli.tipo_pessoa);
     setEdDoc(cli.cpf_cnpj ? mascaraCpfCnpj(cli.cpf_cnpj, cli.tipo_pessoa) : '');
@@ -254,7 +322,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
 
   async function salvarEdicao(e: FormEvent) {
     e.preventDefault();
-    if (!ficha) return;
+    if (!edId) return;
     setEdErro(null);
     if (!edNome.trim()) {
       setEdErro('Informe o nome completo ou razão social.');
@@ -270,7 +338,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
     }
     setSalvandoEdicao(true);
     try {
-      const res = await clientesApi.atualizar(ficha.cliente.id, {
+      const res = await clientesApi.atualizar(edId, {
         nome: edNome.trim(),
         tipo_pessoa: edTipo,
         cpf_cnpj: apenasDigitos(edDoc) || null,
@@ -279,8 +347,9 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
         endereco: edEndereco.trim() || null,
         observacoes: edObs.trim() || null,
       });
-      setFicha((prev) => (prev ? { ...prev, cliente: res.cliente } : prev));
+      setFicha((prev) => (prev && prev.cliente.id === res.cliente.id ? { ...prev, cliente: res.cliente } : prev));
       setEditando(false);
+      setEdId(null);
       setAviso(`Cadastro de ${res.cliente.nome} atualizado.`);
       await carregar();
     } catch (err) {
@@ -295,7 +364,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
     setErro(null);
     try {
       const res = await clientesApi.atualizar(cli.id, { ativo: !cli.ativo });
-      setFicha((prev) => (prev ? { ...prev, cliente: res.cliente } : prev));
+      setFicha((prev) => (prev && prev.cliente.id === res.cliente.id ? { ...prev, cliente: res.cliente } : prev));
       setAviso(res.cliente.ativo ? `${res.cliente.nome} reativado.` : `${res.cliente.nome} marcado como inativo.`);
       await carregar();
     } catch (err) {
@@ -307,7 +376,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
     try {
       const res = await leadsApi.virarCliente(lead.id);
       setAviso(`${res.cliente.nome} agora está na lista de clientes.`);
-      await focarClienteAtivo(res.cliente.id);
+      await focarClienteAtivo(res.cliente.id, res.cliente.nome);
     } catch (err) {
       setErro(err instanceof ErroApi ? err.message : 'Erro ao converter contato em cliente.');
     }
@@ -390,7 +459,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
 
           <button
             type="button"
-            onClick={() => setModalNovo(true)}
+            onClick={abrirModalNovo}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -561,7 +630,11 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
           <aside className="lg:col-span-5 card-superficie rounded-[26px] p-6 space-y-5">
             {!ficha ? (
               <div className="py-16 text-center text-xs text-neutral-400">
-                Selecione um cliente para abrir a ficha completa.
+                {selecionadoId && carregandoFicha
+                  ? 'Carregando ficha...'
+                  : selecionadoId && erroFicha
+                    ? 'Não foi possível carregar a ficha do cliente.'
+                    : 'Selecione um cliente para abrir a ficha completa.'}
               </div>
             ) : (
               <>
@@ -593,7 +666,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                     </div>
                   </div>
 
-                  {!editando && (
+                  {!editando && !ficha.cliente.nome.startsWith('Titular anonimizado #') && (
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
@@ -603,20 +676,18 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      {!ficha.cliente.nome.startsWith('Titular anonimizado #') && (
-                        <button
-                          type="button"
-                          onClick={() => void alternarAtivo(ficha.cliente)}
-                          title={ficha.cliente.ativo ? 'Inativar cliente' : 'Reativar cliente'}
-                          className="p-2 rounded-full border border-black/10 text-neutral-600 hover:border-[#e07a5f] hover:text-[#1c2026] transition cursor-pointer"
-                        >
-                          {ficha.cliente.ativo ? (
-                            <UserX className="w-3.5 h-3.5" />
-                          ) : (
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => void alternarAtivo(ficha.cliente)}
+                        title={ficha.cliente.ativo ? 'Inativar cliente' : 'Reativar cliente'}
+                        className="p-2 rounded-full border border-black/10 text-neutral-600 hover:border-[#e07a5f] hover:text-[#1c2026] transition cursor-pointer"
+                      >
+                        {ficha.cliente.ativo ? (
+                          <UserX className="w-3.5 h-3.5" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                      </button>
                     </div>
                   )}
                 </div>
@@ -632,7 +703,11 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                             type="button"
                             onClick={() => {
                               setEdTipo(tp);
-                              setEdDoc((atual) => mascaraCpfCnpj(atual, tp));
+                              setEdDoc((atual) =>
+                                tp === 'PJ' || apenasDigitos(atual).length <= 11
+                                  ? mascaraCpfCnpj(atual, tp)
+                                  : atual,
+                              );
                             }}
                             className={`px-2.5 py-0.5 rounded-full cursor-pointer ${
                               edTipo === tp ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
@@ -817,9 +892,13 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1c2026]">
                       <CalendarClock className="w-3.5 h-3.5 text-[#c46247]" />
-                      Prazos em aberto ({prazosCliente.length})
+                      Prazos em aberto{!erroPrazos ? ` (${prazosCliente.length})` : ''}
                     </div>
-                    {prazosCliente.length === 0 ? (
+                    {erroPrazos ? (
+                      <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                        Não foi possível carregar os prazos.
+                      </p>
+                    ) : prazosCliente.length === 0 ? (
                       <p className="text-xs text-neutral-400">Nenhum prazo em aberto.</p>
                     ) : (
                       <ul className="space-y-1.5">
@@ -858,9 +937,13 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1c2026]">
                       <Receipt className="w-3.5 h-3.5 text-[#1e6a52]" />
-                      Honorários ({honorariosCliente.length})
+                      Honorários{!erroHonorarios ? ` (${honorariosCliente.length})` : ''}
                     </div>
-                    {honorariosCliente.length === 0 ? (
+                    {erroHonorarios ? (
+                      <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                        Não foi possível carregar os honorários.
+                      </p>
+                    ) : honorariosCliente.length === 0 ? (
                       <p className="text-xs text-neutral-400">Nenhum contrato de honorários.</p>
                     ) : (
                       <ul className="space-y-1.5">
@@ -1006,7 +1089,11 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
                     type="button"
                     onClick={() => {
                       setTipoPessoa(tp);
-                      setCpfCnpj((atual) => mascaraCpfCnpj(atual, tp));
+                      setCpfCnpj((atual) =>
+                        tp === 'PJ' || apenasDigitos(atual).length <= 11
+                          ? mascaraCpfCnpj(atual, tp)
+                          : atual,
+                      );
                     }}
                     className={`px-3.5 py-1.5 rounded-full cursor-pointer ${
                       tipoPessoa === tp ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
