@@ -66,8 +66,13 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
   // ======================= CLIENTES =======================
   if (caminho === '/api/clientes' && m === 'GET') {
     const busca = texto(params.get('busca'), { campo: 'busca', max: 100 });
+    const situacao = opcao(params.get('situacao'), ['ativos', 'inativos', 'todos'], { campo: 'situação' });
+    const filtroSituacao = situacao ?? (booleano(params.get('inativos'), false) ? 'todos' : 'ativos');
     const vals = [];
-    let where = booleano(params.get('inativos'), false) ? 'TRUE' : 'ativo';
+    let where =
+      filtroSituacao === 'inativos' ? 'NOT ativo'
+      : filtroSituacao === 'todos' ? 'TRUE'
+      : 'ativo';
     if (busca) {
       const dig = busca.replace(/\D/g, '');
       vals.push(`%${escLike(busca)}%`);
@@ -133,6 +138,11 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     if (situacao !== 'todos') { vals.push(situacao); f.push(`z.situacao = $${vals.length}`); }
     const proc = inteiro(params.get('processo'), { campo: 'processo' });
     if (proc) { vals.push(proc); f.push(`z.processo_id = $${vals.length}`); }
+    const cli = inteiro(params.get('cliente'), { campo: 'cliente' });
+    if (cli) {
+      vals.push(cli);
+      f.push(`(z.cliente_id = $${vals.length} OR EXISTS (SELECT 1 FROM processo_clientes pc WHERE pc.processo_id = z.processo_id AND pc.cliente_id = $${vals.length}))`);
+    }
     if (params.get('responsavel') === 'eu') { vals.push(u.id); f.push(`z.responsavel_id = $${vals.length}`); }
     const ate = data(params.get('ate'), { campo: 'até' });
     if (ate) { vals.push(ate); f.push(`z.vencimento <= $${vals.length}`); }

@@ -337,10 +337,18 @@ export const radarApi = {
 };
 
 export const clientesApi = {
-  listar: (busca = '', inativos = false, limite?: number) => {
+  listar: (
+    busca = '',
+    situacao: 'ativos' | 'inativos' | 'todos' | boolean = 'ativos',
+    limite?: number,
+  ) => {
     const q = new URLSearchParams();
     if (busca.trim()) q.set('busca', busca.trim());
-    if (inativos) q.set('inativos', '1');
+    if (typeof situacao === 'boolean') {
+      if (situacao) q.set('inativos', '1');
+    } else if (situacao !== 'ativos') {
+      q.set('situacao', situacao);
+    }
     if (limite !== undefined) q.set('limite', String(limite));
     const qs = q.toString();
     return api<{ clientes: Cliente[] }>(`/api/clientes${qs ? `?${qs}` : ''}`);
@@ -420,8 +428,14 @@ export const processosApi = {
 };
 
 export const prazosApi = {
-  listar: (situacao: 'aberto' | 'cumprido' | 'perdido' | 'todos' = 'todos') =>
-    api<{ prazos: Prazo[] }>(`/api/prazos?situacao=${situacao}`),
+  listar: (
+    situacao: 'aberto' | 'cumprido' | 'perdido' | 'todos' = 'todos',
+    clienteId?: number,
+  ) => {
+    const q = new URLSearchParams({ situacao });
+    if (clienteId !== undefined) q.set('cliente', String(clienteId));
+    return api<{ prazos: Prazo[] }>(`/api/prazos?${q.toString()}`);
+  },
   calcular: (dados: { inicio: string; dias: number; dias_uteis: boolean }) =>
     api<{
       vencimento: string;

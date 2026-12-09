@@ -138,13 +138,13 @@ concordar em receber pelo WhatsApp).
 | | |
 |---|---|
 | `POST /api/prazos/calcular` | `{ inicio, dias, dias_uteis? }` → vencimento estimado + dias que não contaram e por quê |
-| `GET/POST /api/prazos` | criar com `vencimento` ou com `inicio` + `dias` |
+| `GET/POST /api/prazos` | listar com `?situacao=`, `?processo=`, `?cliente=`; criar com `vencimento` ou `inicio` + `dias` |
 | `POST /api/prazos/:id/cumprir\|perdido\|reabrir` · `POST /api/prazos/:id/adiar` `{ vencimento, motivo }` · `GET .../historico` | |
 | `GET/POST /api/tarefas` · `PATCH /api/tarefas/:id` · `POST /api/tarefas/:id/concluir\|cancelar\|reabrir` | |
 | `GET/POST /api/leads` · `POST /api/leads/:id/assumir\|respondido\|arquivar\|cliente` | `cliente` transforma o lead em cliente |
 | `POST /api/publico/contato/:contaId` | formulário da landing (sem login): vira lead do escritório |
 | `GET/POST /api/documentos-pendentes` · `POST .../:id/recebido\|cancelar\|reabrir\|cobrar` | `cobrar` devolve a mensagem pronta com todos os pendentes do cliente |
-| `GET/POST /api/clientes` · `GET/PATCH /api/clientes/:id` | CPF/CNPJ validado; a ficha traz processos, documentos e tarefas |
+| `GET/POST /api/clientes` · `GET/PATCH /api/clientes/:id` | listar com `?busca=`, `?situacao=ativos\|inativos\|todos` (ou `?inativos=1`); CPF/CNPJ validado; ficha traz processos, documentos e tarefas |
 | `GET/POST /api/casos` · `GET/PATCH /api/casos/:id` · `POST /api/casos/:id/processos` · `DELETE /api/casos/:id/processos/:pid` | cliente → caso → processos; um processo pertence a um caso só (`mover: true` troca); ver: equipe jurídica, alterar: advogado; a lista de processos respeita o acesso restrito (#58) |
 | `GET/POST /api/categorias-profissionais` · `PATCH .../:id` · `GET /api/equipe/faturamento` · `PATCH /api/equipe/:id/faturamento` | categorias customizáveis (cargo e nível) e, por pessoa, categoria e permissões extras (`aprovar_horas`, `aprovar_horas_todos`, `faturar`, `gerir_cobranca`; só o dono concede) (#58) |
 | `GET/POST /api/tabelas-honorarios` · `GET/PATCH .../:id` · `PUT .../:id/itens` | tabelas de honorários com vigência e valor da hora por categoria; uma é a padrão do escritório (#58) |

@@ -1151,3 +1151,50 @@ test('tokens de API pessoais: agem como o usuário; leitura só faz GET; revogad
   await A('DELETE', `/api/tokens/${lista.find((t) => t.nome === 'Integração de leitura').id}`);
   assert.equal((await T(leitura)('GET', '/api/processos')).status, 401);
 });
+
+test('clientes: filtro por ?situacao=ativos|inativos|todos e retrocompatibilidade com ?inativos=1', async () => {
+  const c1 = (await A('POST', '/api/clientes', { nome: 'Cliente Ativo Filtro' })).corpo.cliente;
+  const c2 = (await A('POST', '/api/clientes', { nome: 'Cliente Inativo Filtro' })).corpo.cliente;
+  assert.equal((await A('PATCH', `/api/clientes/${c2.id}`, { ativo: false })).status, 200);
+
+  const ativos = (await A('GET', '/api/clientes?situacao=ativos&busca=Filtro')).corpo.clientes;
+  assert.deepEqual(ativos.map((c) => c.id), [c1.id]);
+
+  const inativos = (await A('GET', '/api/clientes?situacao=inativos&busca=Filtro')).corpo.clientes;
+  assert.deepEqual(inativos.map((c) => c.id), [c2.id]);
+
+  const todos = (await A('GET', '/api/clientes?situacao=todos&busca=Filtro')).corpo.clientes;
+  assert.deepEqual(todos.map((c) => c.id).sort(), [c1.id, c2.id].sort());
+
+  const legado = (await A('GET', '/api/clientes?inativos=1&busca=Filtro')).corpo.clientes;
+  assert.deepEqual(legado.map((c) => c.id).sort(), [c1.id, c2.id].sort());
+
+  assert.equal((await A('GET', '/api/clientes?situacao=qualquer')).status, 400);
+});
+
+test('prazos: filtro por ?cliente= inclui direto (cliente_id) e via processo (processo_clientes)', async () => {
+  const outro = (await A('POST', '/api/clientes', { nome: 'Cliente Sem Prazo' })).corpo.cliente;
+  const pzDireto = (await A('POST', '/api/prazos', {
+    descricao: 'Prazo direto do cliente',
+    vencimento: '2027-04-10',
+    cliente_id: outro.id,
+  })).corpo.prazo;
+  const pzCtxDireto = (await A('POST', '/api/prazos', {
+    descricao: 'Prazo direto de Maria',
+    vencimento: '2027-04-12',
+    cliente_id: ctx.cliente,
+  })).corpo.prazo;
+
+  const prazosMaria = (await A('GET', `/api/prazos?situacao=aberto&cliente=${ctx.cliente}`)).corpo.prazos;
+  const idsMaria = new Set(prazosMaria.map((p) => p.id));
+  assert.ok(idsMaria.has(pzCtxDireto.id), 'inclui prazo com cliente_id direto');
+  assert.ok(prazosMaria.some((p) => p.processo_id === ctx.processo), 'inclui prazo ligado via processo_clientes');
+  assert.ok(!idsMaria.has(pzDireto.id), 'não mistura prazo de outro cliente');
+
+  const prazosOutro = (await A('GET', `/api/prazos?situacao=aberto&cliente=${outro.id}`)).corpo.prazos;
+  assert.deepEqual(prazosOutro.map((p) => p.id), [pzDireto.id]);
+
+  // outro escritório não vê prazos mesmo passando o id do cliente do escritório A
+  assert.deepEqual((await B('GET', `/api/prazos?situacao=todos&cliente=${ctx.cliente}`)).corpo.prazos, []);
+  assert.equal((await A('GET', '/api/prazos?cliente=abc')).status, 400);
+});

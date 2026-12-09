@@ -121,25 +121,18 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
     setCarregando(true);
     setErro(null);
     try {
-      const incluirInativos = statusAlvo !== 'ativos';
       const [cl, ld] = await Promise.all([
-        clientesApi.listar(buscaGlobal, incluirInativos, incluirInativos ? 500 : undefined),
+        clientesApi.listar(buscaGlobal, statusAlvo, statusAlvo !== 'ativos' ? 500 : undefined),
         leadsApi.listar('abertos'),
       ]);
       if (seq !== requisicaoListaRef.current) return;
-      const filtrados =
-        statusAlvo === 'inativos'
-          ? cl.clientes.filter((c) => !c.ativo)
-          : statusAlvo === 'ativos'
-            ? cl.clientes.filter((c) => c.ativo)
-            : cl.clientes;
-      setClientes(filtrados);
+      setClientes(cl.clientes);
       setLeads(ld.leads);
 
       const pendente = criadoPendenteRef.current;
       criadoPendenteRef.current = null;
       const idAtual = idPreferido ?? pendente?.id ?? selecionadoId;
-      const idPresente = idAtual !== null && filtrados.some((c) => c.id === idAtual);
+      const idPresente = idAtual !== null && cl.clientes.some((c) => c.id === idAtual);
 
       if (pendente && !idPresente) {
         setSelecionadoId(null);
@@ -149,9 +142,9 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
         setAviso(`${pendente.nome} cadastrado, mas oculto ${detalheFiltro}.`);
       } else if (idPreferido !== undefined && idPresente) {
         setSelecionadoId(idPreferido);
-      } else if (filtrados.length > 0 && (idAtual === null || !idPresente)) {
-        setSelecionadoId(filtrados[0].id);
-      } else if (filtrados.length === 0) {
+      } else if (cl.clientes.length > 0 && (idAtual === null || !idPresente)) {
+        setSelecionadoId(cl.clientes[0].id);
+      } else if (cl.clientes.length === 0) {
         setSelecionadoId(null);
       }
       onAtualizarResumo?.();
@@ -203,7 +196,7 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
         const [fichaRes, prazosRes, honRes] = await Promise.all([
           clientesApi.ficha(id),
           sessao.permissoes.juridico
-            ? prazosApi.listar('aberto').then(
+            ? prazosApi.listar('aberto', id).then(
                 (dados) => ({ ok: true as const, dados }),
                 () => ({ ok: false as const }),
               )
@@ -217,19 +210,12 @@ export function PaginaClientes({ sessao, buscaGlobal, onAtualizarResumo }: Props
         ]);
         if (cancelado) return;
         setFicha(fichaRes);
-        const procIds = new Set(fichaRes.processos.map((p) => p.id));
         if (!prazosRes.ok) {
           setErroPrazos(true);
           setPrazosCliente([]);
         } else {
           setErroPrazos(false);
-          setPrazosCliente(
-            prazosRes.dados
-              ? prazosRes.dados.prazos.filter(
-                  (p) => p.cliente_id === id || (p.processo_id !== null && procIds.has(p.processo_id)),
-                )
-              : [],
-          );
+          setPrazosCliente(prazosRes.dados ? prazosRes.dados.prazos : []);
         }
         if (!honRes.ok) {
           setErroHonorarios(true);
