@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "painel": {
+      "root": "painel",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build && cp -R ../landing dist/landing",
+      "outputDirectory": "dist",
+      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+    },
+    "api": {
+      "root": "api",
+      "entrypoint": "vercel.js",
+      "installCommand": "npm ci",
+      "buildCommand": "if [ \"$VERCEL_ENV\" = production ]; then npm run migrar; fi"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "painel" } }
+  ]
+}
