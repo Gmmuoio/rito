@@ -1,128 +1,306 @@
-<p align="center"><img src="marca/simbolo.svg" width="96" alt="Rito"></p>
+<p align="center"><a href="#bugs-e-prs"><img src="https://img.shields.io/badge/%F0%9F%90%9E%20Bugs%20e%20PRs-leia%20antes%20de%20abrir-c62828?style=for-the-badge" alt="Bugs e PRs: leia antes de abrir"></a></p>
 
-<h1 align="center">Rito</h1>
+> [!IMPORTANT]
+> **Repositório novo (10/12/2026).** O histórico do sprint de 48 horas foi arquivado e este repositório começou limpo, com os
+> mesmos autores. Se você participou do sprint e o `git pull` der erro, rode uma vez dentro da pasta:
+> ```
+> git fetch origin
+> git reset --hard origin/main
+> ```
+> Atenção: isso descarta alterações locais. Mande antes num PR o que ainda quiser aproveitar.
 
-<p align="center"><b>O sistema aberto para escritórios de advocacia.</b><br>
-Prazos, processos, clientes, WhatsApp, agenda e financeiro num lugar só, com o site do escritório junto.</p>
+<div align="center">
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-1c2026" alt="Licença MIT"></a>
-  <img src="https://img.shields.io/badge/Node.js-24%2B-1c2026" alt="Node.js 24+">
-  <img src="https://img.shields.io/badge/testes-307%20passando-2e7d5b" alt="307 testes passando">
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-bem--vindos-1c2026" alt="PRs bem-vindos"></a>
-</p>
+<img src="marca/simbolo.svg" width="112" alt="Rito" />
 
-<p align="center"><img src="painel/previas/01-radar.jpg" width="900" alt="Radar do Rito"></p>
+# Rito
 
-O Rito nasceu de um desafio lançado no X: um sprint de 48 horas, em grupo e em público.
-É de graça e o código está todo aqui.
+**O sistema aberto para escritórios de advocacia. Grátis, aberto e no seu servidor.**
 
-## O que ele faz
+Prazos, processos, clientes, WhatsApp, agenda e financeiro num lugar só, com o site do escritório junto.
+
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-2e7d5b?style=flat-square)](./LICENSE)
+[![Node 24+](https://img.shields.io/badge/node-24%2B-1c2026?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![React 19](https://img.shields.io/badge/react-19-1c2026?style=flat-square&logo=react&logoColor=white)](https://react.dev)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-RLS-1c2026?style=flat-square&logo=postgresql&logoColor=white)](#dados-e-segurança)
+[![Testes](https://img.shields.io/badge/testes-307%20passando-2e7d5b?style=flat-square)](#comandos-disponíveis)
+[![Open source](https://img.shields.io/badge/open%20source-0800-c62828?style=flat-square)](#bugs-e-prs)
+
+<br />
+
+<a href="./INSTALAR.md"><img src="https://img.shields.io/badge/%E2%AC%87%20Como%20instalar-1c2026?style=for-the-badge" alt="Como instalar" height="44" /></a>
+&nbsp;
+<a href="https://x.com/mongarde_"><img src="https://img.shields.io/badge/Seguir%20no%20X-000000?style=for-the-badge&logo=x&logoColor=white" alt="Seguir @mongarde_ no X" height="44" /></a>
+
+<br /><br />
+
+<img src="painel/previas/01-radar.jpg" alt="Radar do Rito: o dia do escritório numa tela" width="100%" />
+
+</div>
+
+## 🚧 Pedágio
+
+O Rito é grátis. O pedágio não custa nada: é seguir quem fez. Dentro do painel, a página **Pedágio** tem os mesmos botões.
+
+- [ ] [Seguir o @mongarde_ no X](https://x.com/mongarde_)
+- [ ] [Seguir o @ulyssesvercosa no X](https://x.com/ulyssesvercosa)
+- [ ] [Seguir o @_Anderson_kl no X](https://x.com/_Anderson_kl)
+- [ ] [Seguir o @FelipeMolenda no X](https://x.com/FelipeMolenda)
+- [ ] [Seguir o @euyuriadriel no X](https://x.com/euyuriadriel)
+- [ ] [Seguir o @lucashfelix47 no X](https://x.com/lucashfelix47)
+- [ ] [Seguir o @Rakiidan no X](https://x.com/Rakiidan)
+- [ ] [Seguir o @cavalcareadv no X](https://x.com/cavalcareadv)
+- [ ] [Seguir o @luizhfr9 no X](https://x.com/luizhfr9)
+- [ ] [Seguir o @alcymarjunior no X](https://x.com/alcymarjunior)
+- [ ] ⭐ Dar uma estrela aqui no Rito
+
+## Instalação rápida
+
+Para testar no seu computador. Precisa só do **Node.js 24+**: não precisa de PostgreSQL nem Docker.
+
+```bash
+git clone https://github.com/matheusmongarde/rito.git
+cd rito/api && npm ci && cp .env.example .env
+npm run banco-local        # terminal 1: banco local em arquivo
+npm start                  # terminal 2: API em http://127.0.0.1:3000
+cd ../painel && npm ci && npm run dev   # terminal 3: painel em http://127.0.0.1:5173
+```
+
+Abra <http://127.0.0.1:5173> e siga o passo a passo para criar o escritório. Para pôr no ar num servidor, com domínio e
+HTTPS, siga o **[INSTALAR.md](./INSTALAR.md)**.
+
+## Atualizações
+
+- **10/12/2026 · Assistente Virtual no WhatsApp.** Atende quem ainda não é cliente: lê e entende cada mensagem antes de
+  responder, nunca pergunta o que a pessoa já contou, pede os documentos do caso, classifica o contato e marca a reunião
+  inicial. Não fala de preço nem opina sobre o caso, e passa para a equipe na hora em caso de urgência (agressão, prisão,
+  audiência marcada). Vem **desligado**: ligue no botão **Ligar assistente**, na tela do WhatsApp. Feito pelo
+  [@mastof](https://github.com/mastof). Saiu também o guia de instalação no servidor ([INSTALAR.md](./INSTALAR.md)) e o
+  Rito passou para o Node.js 24.
+- **09/12/2026 · Rito v1.** Painel novo com o Radar na entrada, WhatsApp por setores com vários números, cargos com
+  permissão por módulo, chat da equipe, notificações, site do escritório editado pelo painel, entrada com passo a passo
+  para criar o escritório, página Pedágio e licença MIT.
+- **08/12/2026 · A galera entrou.** Backup cifrado do banco e dos documentos, com restauração testada
+  ([@euyuriadriel](https://x.com/euyuriadriel)). Faturamento: casos, cobrança, horas e fatura
+  ([@luizhfr9](https://x.com/luizhfr9)). Clientes com CPF/CNPJ validados, ficha completa, filtros e correções no painel
+  ([@lucashfelix47](https://x.com/lucashfelix47)).
+- **07/12/2026 · Painel e site.** Painel em React ligado à API, telas de honorários, documentos, auditoria e LGPD, e o site
+  do escritório com formulário e política de privacidade.
+- **06/12/2026 · O desafio.** Às 8h51 saiu o post no X: um sistema inteiro para advogados, de graça, feito pela comunidade.
+  No mesmo dia chegou a API com Radar, processos pelo DataJud, intimações do DJEN, WhatsApp e equipe
+  ([@mastof](https://github.com/mastof)), e a landing de advocacia.
+
+## Sobre
+
+O Rito organiza o dia de um escritório de advocacia: o que vence hoje, o que chegou do tribunal, quem mandou mensagem e
+quanto falta receber. Nasceu de um desafio lançado no X, feito em grupo e em público em 48 horas, e é de graça para
+sempre.
+
+> Feito para o escritório pequeno e médio, do advogado sozinho à banca com equipe. Cada escritório fica isolado no banco,
+> e cada pessoa da equipe vê só o que o cargo dela permite.
+
+## O que o sistema reúne
 
 - **Radar:** o dia do escritório numa tela: prazos, audiências, intimações a ler, andamentos novos e o que está atrasado.
-- **Processos:** acompanhamento pelo DataJud (CNJ), intimações do DJEN, prazos contados com o calendário forense de cada tribunal, cronograma do processo e acesso ao PJe pelo MNI.
+- **Processos:** acompanhamento pelo DataJud (CNJ), intimações do DJEN, prazos contados com o calendário forense de cada
+  tribunal, cronograma do processo e acesso ao PJe pelo MNI.
 - **Peças e petições:** editor de peças, modelos, legislação e jurisprudência, conferência de citações.
 - **Clientes:** ficha completa, CPF/CNPJ validados (inclusive o CNPJ alfanumérico), leads e campanhas.
-- **WhatsApp:** caixa de atendimento por setores, vários números, fila, notas internas e respostas com IA (opcional).
+- **WhatsApp:** caixa de atendimento por setores, vários números, fila, notas internas, respostas rápidas e o Assistente
+  Virtual (opcional).
 - **Agenda:** semana em grade de horas, audiências, perícias e lembretes ao cliente.
 - **Financeiro:** contratos e recebimentos, horas, despesas, faturas e relatórios.
 - **Equipe:** cargos com permissão por módulo, chat da equipe e notificações.
-- **Site do escritório:** landing pronta dentro das regras da OAB (Provimento 205/2021), editada pelo painel (textos, contatos e fotos).
-- **Segurança:** cada escritório isolado no banco (Row Level Security), auditoria, LGPD, backup cifrado e bateria de testes de ataque.
+- **Site do escritório:** landing pronta dentro das regras da OAB (Provimento 205/2021), editada pelo painel.
 
-## Telas
+<table>
+  <tr>
+    <td><img src="painel/previas/02-processos.jpg" alt="Processos"></td>
+    <td><img src="painel/previas/04-whatsapp.jpg" alt="WhatsApp"></td>
+  </tr>
+  <tr>
+    <td><img src="painel/previas/05-agenda.jpg" alt="Agenda"></td>
+    <td><img src="painel/previas/06-financeiro.jpg" alt="Financeiro"></td>
+  </tr>
+  <tr>
+    <td><img src="painel/previas/03-clientes.jpg" alt="Clientes"></td>
+    <td><img src="painel/previas/07-entrada.jpg" alt="Entrada"></td>
+  </tr>
+</table>
 
-| | |
-| --- | --- |
-| <img src="painel/previas/07-entrada.jpg" alt="Entrada"> | <img src="painel/previas/02-processos.jpg" alt="Processos"> |
-| <img src="painel/previas/04-whatsapp.jpg" alt="WhatsApp"> | <img src="painel/previas/05-agenda.jpg" alt="Agenda"> |
-| <img src="painel/previas/03-clientes.jpg" alt="Clientes"> | <img src="painel/previas/06-financeiro.jpg" alt="Financeiro"> |
+## WhatsApp
 
-## Rodar no seu computador
+O jeito de conectar fica no `.env` da API, em `WHATSAPP_PROVEDOR`:
 
-Precisa só do **Node.js 24+**. Não precisa instalar PostgreSQL nem Docker: a `api/` traz um banco local em arquivo.
+| Modo | Como funciona | Quando usar |
+| --- | --- | --- |
+| **`simulador`** (padrão) | Nada sai do servidor: um painel de teste faz o papel do celular do cliente. | Conhecer o Rito e testar o atendimento. |
+| **`painel`** | O número fica conectado num painel de WhatsApp (WAHA) e o Rito recebe e envia por ele, com uma chave de integração. | Operação com um gateway que você já usa. |
+| **`qr`** — não oficial | Login por QR Code, como o WhatsApp Web (`npm install baileys qrcode`). | Teste com número secundário. |
 
-```sh
-git clone https://github.com/matheusmongarde/rito.git
-cd rito/api && npm ci && cp .env.example .env
-npm run banco-local        # terminal 1
-npm start                  # terminal 2 (API em http://127.0.0.1:3000)
-cd ../painel && npm ci && npm run dev   # terminal 3 (painel em http://127.0.0.1:5173)
-```
+> ⚠️ **O modo `qr` não é a API oficial da Meta.** Os termos do WhatsApp não permitem e o número pode ser bloqueado. Use um
+> número de teste.
 
-Na primeira vez, o painel abre o passo a passo para criar o escritório. O guia completo, com o `.env` e os erros comuns,
-está em [`painel/README.md`](painel/README.md).
+**Assistente Virtual.** Atende sozinho o contato novo, com ou sem IA: sem IA, entende pelas regras; com IA, entende e
+escreve melhor. A IA de cada escritório se escolhe em **Configurações › WhatsApp › IA**: Ollama no próprio servidor
+(grátis), Claude, ChatGPT, Gemini ou nenhuma. A equipe pode assumir qualquer conversa e o assistente para na hora.
 
-## Instalar no escritório
+## Tecnologias
 
-Para a equipe usar de verdade, com endereço próprio e HTTPS, o Rito roda num servidor Linux simples:
+- **API:** Node.js 24, sem framework, módulos ES.
+- **Banco:** PostgreSQL 15+ com Row Level Security. Para desenvolver, um banco local em arquivo (PGlite), sem instalar nada.
+- **Painel:** React 19, TypeScript, Vite e Tailwind CSS v4.
+- **Site:** HTML e CSS estáticos, ligados à API.
+- **Integrações:** DataJud (CNJ), DJEN, MNI do PJe, WhatsApp, Meta (Instagram e Lead Ads) e provedores de IA.
 
-1. **Servidor:** uma VPS com Node.js 24+ e PostgreSQL 15+ (ou um banco gerenciado como Supabase ou Neon).
-2. **Banco:** um usuário dono do banco e o papel `rito_app`, que separa os escritórios (Row Level Security).
+## Requisitos
+
+- Node.js 24 ou superior (o `.nvmrc` já aponta).
+- Para produção: PostgreSQL 15+ (no servidor ou gerenciado, como Supabase e Neon) e um domínio com HTTPS.
+- Chave pública do DataJud, gratuita, para acompanhar os processos.
+
+## Instalação no servidor
+
+O passo a passo completo está no **[INSTALAR.md](./INSTALAR.md)**:
+
+1. **Servidor:** uma VPS com Node.js 24+ e PostgreSQL 15+.
+2. **Banco:** um usuário dono do banco e o papel `rito_app`, que separa os escritórios.
 3. **API:** `git clone`, `npm ci` e o `.env` preenchido. As tabelas são criadas sozinhas ao subir.
 4. **Painel:** `npm run build` e o Caddy servindo tudo com HTTPS automático.
-5. **Primeiro acesso:** o painel abre o passo a passo para criar o escritório.
+5. **No ar:** o serviço do systemd mantém a API ligada.
 
-O passo a passo completo, com os comandos, o serviço que mantém a API ligada, o backup e como atualizar, está no
-**[INSTALAR.md](INSTALAR.md)**.
+### Como atualizar
 
-## Como está organizado
+```bash
+cd api && npm run backup     # backup antes de tudo
+git pull
+cd api && npm ci
+cd ../painel && npm ci && npm run build
+# reinicie a API: as migrações novas rodam sozinhas ao subir
+```
 
-- **[`api/`](api/README.md):** backend em Node.js 24 + PostgreSQL com RLS, sem framework. Migrações rodam sozinhas ao subir.
-- **[`painel/`](painel/README.md):** React 19 + TypeScript + Vite + Tailwind CSS v4.
-- **[`landing/`](landing/README.md):** site estático do escritório, com formulário ligado à `api/` e política de privacidade.
-- **[`marca/`](marca/README.md):** símbolo, mascote e cores.
+## Primeiro acesso
 
-## Quem fez o Rito
+Na primeira vez que abre, o painel mostra o passo a passo, e a criação da conta já faz parte dele:
 
-O desafio foi lançado por [@mongarde_](https://x.com/mongarde_) no X, e o sistema saiu das mãos dessa galera:
+1. **Escritório**, **Você** e **Acesso:** os dados do escritório e a conta do responsável, com e-mail e senha forte.
+2. **Quem fez o Rito:** o pedágio, com o botão de seguir a galera.
+3. **Revisar** e entrar. Depois disso, o cadastro público se fecha; a equipe você cadastra em **Escritório › Equipe**,
+   cada um com o seu cargo.
 
-[@ulyssesvercosa](https://x.com/ulyssesvercosa) ·
-[@_Anderson_kl](https://x.com/_Anderson_kl) ·
-[@FelipeMolenda](https://x.com/FelipeMolenda) ·
-[@euyuriadriel](https://x.com/euyuriadriel) ·
-[@lucashfelix47](https://x.com/lucashfelix47) ·
-[@Rakiidan](https://x.com/Rakiidan) ·
-[@cavalcareadv](https://x.com/cavalcareadv) ·
-[@luizhfr9](https://x.com/luizhfr9) ·
-[@alcymarjunior](https://x.com/alcymarjunior)
+Para ver o sistema cheio de dados de exemplo no computador: `npm run seed`, na pasta `api`.
 
-Código no GitHub:
+## Comandos disponíveis
 
-<p>
-  <a href="https://github.com/matheusmongarde"><img src="https://github.com/matheusmongarde.png?size=96" width="48" alt="matheusmongarde"></a>
-  <a href="https://github.com/mastof"><img src="https://github.com/mastof.png?size=96" width="48" alt="mastof"></a>
-  <a href="https://github.com/lucashfelix47-cyber"><img src="https://github.com/lucashfelix47-cyber.png?size=96" width="48" alt="lucashfelix47-cyber"></a>
-  <a href="https://github.com/xCONEx"><img src="https://github.com/xCONEx.png?size=96" width="48" alt="xCONEx"></a>
-  <a href="https://github.com/lzrbraeth-afk"><img src="https://github.com/lzrbraeth-afk.png?size=96" width="48" alt="lzrbraeth-afk"></a>
-  <a href="https://github.com/antoniomonteirojr"><img src="https://github.com/antoniomonteirojr.png?size=96" width="48" alt="antoniomonteirojr"></a>
-</p>
+Na pasta **`api/`**:
 
-Dentro do painel, a página **Pedágio** lista essa galera com o botão de seguir: o Rito é de graça, o pedágio é seguir quem fez.
-Quer mais projetos como esse? Siga [@mongarde_](https://x.com/mongarde_) no X.
+| Comando | Uso |
+| --- | --- |
+| `npm start` | Sobe a API (e roda as migrações pendentes). |
+| `npm run banco-local` | Banco de desenvolvimento em arquivo, sem instalar PostgreSQL. |
+| `npm test` | Roda os 307 testes, inclusive a bateria de ataque. |
+| `npm run seed` | Preenche um escritório de exemplo. |
+| `npm run backup` / `npm run restaurar` | Backup cifrado do banco e dos documentos, e a volta dele. |
+| `npm run legislacao` | Baixa a base de legislação usada pelas peças. |
+| `npm run segredos:trocar` | Troca a chave que cifra as chaves de API guardadas no banco. |
 
-Projetos, APIs, fontes e fotos usados estão em [CREDITOS.md](CREDITOS.md).
+Na pasta **`painel/`**:
 
-## Contribuir
+| Comando | Uso |
+| --- | --- |
+| `npm run dev` | Painel em desenvolvimento, com o `/api` encaminhado para a API. |
+| `npm run build` | Confere os tipos e gera o painel de produção em `dist/`. |
+| `npm run typecheck` | Só confere os tipos TypeScript. |
 
-O Rito é feito em público e qualquer pessoa pode ajudar, programando ou não.
+## Estrutura do projeto
 
-- **Achou um bug?** Abra uma issue com o passo a passo para repetir, o que esperava e o que aconteceu (print ajuda).
-- **Tem uma ideia?** Abra uma issue contando o problema do escritório que ela resolve. Ideia de advogado vale ouro.
-- **Quer programar?** Escolha uma issue, comente que vai pegar e mande o PR. O caminho completo está no
-  [CONTRIBUTING.md](CONTRIBUTING.md): como rodar, as regras da casa e o que conferir antes do PR.
+```text
+api/              API em Node.js, migrações do banco, integrações e testes
+api/migracoes/    Evolução do banco, uma migração por arquivo
+api/src/          Regras de negócio: radar, processos, WhatsApp, peças, financeiro...
+api/testes/       Testes automatizados (node --test)
+painel/           Painel em React
+painel/src/ui/    Kit visual do painel (componentes e cores)
+landing/          Site do escritório
+marca/            Símbolo, mascote e cores
+```
 
-Quem tem PR aceito entra na lista de quem fez o Rito, aqui e no Pedágio do painel.
+## Dados e segurança
 
-Achou uma falha de segurança? **Não abra issue pública**: siga o [SECURITY.md](SECURITY.md).
-Combinados de convivência em [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
+- **Cada escritório isolado no banco:** Row Level Security no PostgreSQL. A aplicação roda com um papel sem privilégios e
+  se recusa a subir se o usuário do banco passar por cima da RLS.
+- **Permissão no servidor:** esconder um menu no painel é só conveniência; quem decide o que cada cargo vê e faz é a API.
+- **Segredos cifrados:** chaves de API guardadas pelo painel ficam cifradas com a `RITO_CHAVE_SEGREDOS`.
+- **Backup cifrado** (AES-256-GCM) do banco e dos documentos, com conferência de cada arquivo na restauração.
+- **LGPD e auditoria:** registro de quem fez o quê e ficha completa do cliente para entregar a ele, só para quem tem o cargo.
+- **Não publique** `.env`, a pasta do banco local, os documentos privados, sessões do WhatsApp nem prints com dados de
+  clientes em commits, issues ou PRs.
 
-## Licença
+### Segurança testada
 
-O Rito é software livre, sob a [licença MIT](LICENSE).
+A cada PR, o GitHub roda os **307 testes** e o build do painel. Entre eles:
 
-- **Pode:** usar no seu escritório, instalar para clientes, modificar, vender serviço em cima e redistribuir, de graça e sem pedir.
-- **Precisa:** manter o aviso de copyright e o texto da licença nas cópias e versões modificadas.
-- **Sem garantia:** o software vem como está. Quem instala responde pelo próprio uso, inclusive pelos dados dos clientes (LGPD).
+| Teste | O que confere |
+| --- | --- |
+| [`ataque.test.js`](api/testes/ataque.test.js) | Bateria de ataque: um escritório tentando ler ou mexer nos dados de outro (IDOR), sessão forjada, CSRF, injeção de SQL, escalada de privilégio e corpo malicioso. |
+| [`seguranca.test.js`](api/testes/seguranca.test.js) | Cabeçalhos de segurança, limite de escrita por IP e por usuário, e cadastro travado por código. |
+| [`sigilo.test.js`](api/testes/sigilo.test.js) | Antes de ir para a IA, documentos, contatos e contas viram marcadores. |
+| [`segredos.test.js`](api/testes/segredos.test.js) | Chaves de API cifradas por escritório (copiada para outro escritório, não abre) e troca da chave mestra. |
+| [`backup.test.js`](api/testes/backup.test.js) | Backup e restauração de ponta a ponta. |
 
-As bibliotecas, APIs, fontes e fotos usadas têm licenças próprias, listadas em [CREDITOS.md](CREDITOS.md).
+Achou uma falha de segurança? **Não abra issue pública:** siga o [SECURITY.md](./SECURITY.md).
+
+#### Vai subir o Rito numa VPS? Proteja o escritório! 🛡️
+
+Os testes garantem o **código**. O **servidor** é com você:
+
+1. **Mantenha o Node.js e o sistema atualizados.**
+2. **Use HTTPS com domínio** e senha forte na conta do responsável.
+3. **Feche as portas** que não precisam ficar abertas: deixe só a 443 (e a do SSH, de preferência com chave).
+4. **Faça backup todo dia** e guarde a `RITO_CHAVE_BACKUP` fora do servidor.
+
+> ⚠️ Teste a segurança **só do seu próprio servidor**. Testar sistema de outra pessoa sem autorização é crime
+> (Lei 12.737/2012).
+
+## Documentação relacionada
+
+- [INSTALAR.md](./INSTALAR.md): instalar no servidor do escritório.
+- [api/README.md](./api/README.md): rotas, monitoramento, DJEN, WhatsApp, MNI, backup.
+- [painel/README.md](./painel/README.md): rodar o painel e os erros comuns.
+- [landing/README.md](./landing/README.md): publicar o site do escritório.
+- [CREDITOS.md](./CREDITOS.md): projetos, APIs, fontes e fotos usados.
+
+## Projeto
+
+O Rito nasceu de um desafio de [Matheus Mongarde](https://github.com/matheusmongarde) ([@mongarde_](https://x.com/mongarde_))
+no X, em 06/12/2026, e foi construído pela comunidade.
+
+### Quem fez o Rito
+
+- [@mastof](https://github.com/mastof): a API do Rito (Radar, DataJud, DJEN, WhatsApp e equipe) e o Assistente Virtual.
+- [@lucashfelix47](https://x.com/lucashfelix47) ([GitHub](https://github.com/lucashfelix47-cyber)): clientes com CPF/CNPJ
+  validados, ficha completa, filtros, correções no painel e o guia de 5 minutos.
+- [@euyuriadriel](https://x.com/euyuriadriel) ([GitHub](https://github.com/xCONEx)): o backup cifrado com restauração testada.
+- [@luizhfr9](https://x.com/luizhfr9) ([GitHub](https://github.com/lzrbraeth-afk)): a API de faturamento: casos, cobrança,
+  horas e fatura.
+- [@alcymarjunior](https://x.com/alcymarjunior) ([GitHub](https://github.com/antoniomonteirojr)),
+  [@ulyssesvercosa](https://x.com/ulyssesvercosa), [@_Anderson_kl](https://x.com/_Anderson_kl),
+  [@FelipeMolenda](https://x.com/FelipeMolenda), [@Rakiidan](https://x.com/Rakiidan) e
+  [@cavalcareadv](https://x.com/cavalcareadv): a galera do desafio.
+
+## Bugs e PRs
+
+**Este projeto é de vocês.** O código está inteiro aqui, de graça e sob a [licença MIT](./LICENSE). Use no seu
+escritório, instale para clientes, adapte, venda o serviço e monte sua empresa em cima dele. Foi para isso que ele foi
+aberto. Só mantenha o aviso de copyright, e lembre que o software vem sem garantia.
+
+**PRs são bem-vindos.** Todo PR fica aberto para a galera que fez o Rito revisar, e entra depois da revisão. Antes de
+começar algo grande, abra uma issue e combine o caminho. O passo a passo está no [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+**Achou um bug ou um problema?** Abra uma [issue](../../issues) contando o que aconteceu e como repetir, sem dados de
+clientes. A gente vai ter o maior prazer do mundo em corrigir. ❤️
+
+**Não colocamos empresas comerciais no projeto.** Todas as funções são grátis, 0800, para todo mundo. Integração,
+patrocínio ou serviço pago de terceiro não entra, nem por PR nem por issue.
+
+**Bots abrindo PR e issue automática:** economizem seus tokens. Vão ser fechados sem leitura. 😄
