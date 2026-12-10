@@ -2,7 +2,7 @@
 //
 // Regras (Provimento OAB 205/2021, Código de Ética e LGPD):
 //   • Número que não é de cliente → vira LEAD (aparece no Radar) e recebe só uma mensagem fixa, sem IA, no máximo
-//     1 vez a cada 24 h. Exceção: o assistente de atendimento (src/triagem.js, ligado por padrão; o
+//     1 vez a cada 24 h. Exceção: o assistente de atendimento (src/triagem.js, quando o escritório liga; o
 //     escritório pode desligar) — ele acolhe, faz a triagem sem falar de preço nem opinar sobre o caso e marca a reunião; a equipe
 //     assume quando quiser (e sempre nos casos urgentes).
 //   • Cliente → menu de secretária: 1 andamento do processo (só os processos liberados: a configuração do escritório
@@ -264,8 +264,8 @@ async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}
 async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
   const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
   const desligado = (await linha('SELECT ia_ligada FROM wa_conexoes'))?.ia_ligada === false;
-  // ligado por padrão: só fica de fora quando o escritório desligou (dados.ativo = false)
-  const ligado = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo !== false;
+  // desligado por padrão: só atende quando o escritório ligou o assistente (dados.ativo = true)
+  const ligado = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo === true;
   if (!ligado) return null;
   if (pausado || desligado) {
     await query('UPDATE wa_conversas SET com_assistente = false WHERE id = $1', [conv.id]);

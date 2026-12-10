@@ -13,6 +13,7 @@ import { Abas, Botao, Campo, Grupo, Kpi, Pilula, Topo, Vazio } from '../ui/kit';
 import { ErroApi, leadsApi, type SessaoRito } from '../lib/api';
 import { atendimentoWhatsappApi, type WaMensagem } from '../lib/api-atendimento';
 import { triagemApi, type AreaTriagem, type ConversaAssistente, type ConfigTriagem, type Entendido, type EstadoTriagem, type EtapaFunil, type LeadFunil, type PainelTriagem, type Temperatura } from '../lib/api-triagem';
+import { BotaoAssistente } from '../components/BotaoAssistente';
 
 const mensagem = (e: unknown, padrao: string) => (e instanceof ErroApi || e instanceof Error ? e.message : padrao);
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
@@ -76,7 +77,7 @@ export function PaginaAssistente({ sessao }: { sessao: SessaoRito }) {
         titulo={<span className="inline-flex items-center gap-2"><Bot className="w-6 h-6" strokeWidth={1.7} /> Assistente de atendimento</span>}
         lado={<Pilula tom={ligado ? 'ok' : 'suave'}>{ligado ? `${dados.config.nome} está atendendo` : 'Desligado'}</Pilula>}
         sub="Atende quem ainda não é cliente no WhatsApp: entende o caso, pede documentos, classifica e marca a reunião. Sem preço e sem opinião sobre o caso."
-        acoes={<Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao>}
+        acoes={<><BotaoAssistente semSituacao key={String(ligado)} onMudou={(c) => { setDados({ ...dados, config: c }); setRascunho(structuredClone(c)); }} /><Botao icone={RefreshCw} onClick={() => void carregar()}>Atualizar</Botao></>}
       />
       <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
         { id: 'conversas', rotulo: 'Conversas', icone: MessageSquareText },

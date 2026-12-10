@@ -184,7 +184,7 @@ const FRIOS = [
 export const URGENCIA_PADRAO = ['me bateu', 'bateu em mim', 'me agrediu', 'agressão', 'agressao', 'espancou', 'ameaça de morte', 'ameaçou de morte', 'ameacou de morte', 'me ameaçou', 'me ameacou', 'violência doméstica', 'violencia domestica', 'audiência amanhã', 'audiencia amanha', 'audiência hoje', 'audiencia hoje', 'preso', 'presa', 'prisão', 'prisao', 'flagrante', 'despejo', 'mandado', 'prazo vence', 'prazo acaba', 'liminar', 'violência', 'violencia', 'medida protetiva'];
 
 export const CONFIG_PADRAO = {
-  ativo: true, // triagem automática; o escritório pode desligar
+  ativo: false, // desligado por padrão: o escritório liga no botão "Ligar assistente" (WhatsApp ou Assistente)
   nome: 'Assistente',
   apresentacao: 'Oi! Aqui é {nome}, do atendimento do {escritorio}.',
   tom: 'acolhedor', // acolhedor | formal

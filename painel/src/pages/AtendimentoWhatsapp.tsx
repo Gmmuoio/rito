@@ -36,6 +36,7 @@ import { DetalheContato } from '../components/DetalheContato';
 import { MidiaNaMensagem, ehRotuloDeMidia, paraBase64, relogioTexto, useGravadorAudio } from '../components/MidiaWhatsapp';
 import { ErroApi, numerosApi, type NumeroWhatsapp, type SessaoRito } from '../lib/api';
 import { NumerosWhatsapp } from '../components/NumerosWhatsapp';
+import { BotaoAssistente } from '../components/BotaoAssistente';
 import {
   atendimentoWhatsappApi,
   type WaConexaoResumo,
@@ -549,6 +550,11 @@ export function PaginaAtendimentoWhatsapp({
           <button type="button" onClick={() => setAviso(null)} className="cursor-pointer"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
+
+      {/* Assistente de atendimento: vem desligado, liga aqui */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <BotaoAssistente />
+      </div>
 
       {/* Barra de setores */}
       <div className="flex flex-wrap items-center gap-2">

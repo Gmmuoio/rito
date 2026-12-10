@@ -97,7 +97,7 @@ test('Atendimento WhatsApp: setores, triagem, notas internas, resolução e isol
   assert.equal(novoSetor.status, 201);
 
   // Simula mensagem trabalhista → triagem automática para setor Trabalhista
-  // o assistente de atendimento (src/triagem.js) vem ligado; este teste confere o caminho com ele desligado (fila da equipe)
+  // o assistente de atendimento (src/triagem.js) vem desligado; este teste confere o caminho sem ele (fila da equipe)
   assert.equal((await req('PUT', '/api/whatsapp/assistente', { cookie: cookieA, corpo: { ativo: false } })).status, 200);
   const sim = await req('POST', '/api/whatsapp/inbox/simular', {
     cookie: cookieA,

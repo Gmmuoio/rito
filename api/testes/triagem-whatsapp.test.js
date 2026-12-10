@@ -60,11 +60,17 @@ test('assistente pelo WhatsApp: desligado segue a mensagem fixa; ligado entende,
   assert.equal((await req('POST', '/api/whatsapp/qr/consultar', { cookie: dona, corpo: {} })).dados.status, 'conectado');
   const zap = (numero, texto, nome) => req('POST', '/api/whatsapp/simulador/mensagem', { cookie: dona, corpo: { numero, texto, nome } });
 
-  // ligado por padrão: o contato novo já é atendido e triado sozinho, sem ninguém configurar nada
+  // desligado por padrão: o contato novo recebe a mensagem fixa até o escritório ligar o assistente
   let cfg = await req('GET', '/api/whatsapp/assistente', { cookie: sara });
   assert.equal(cfg.status, 200);
-  assert.equal(cfg.dados.config.ativo, true);
-  let r = await zap('21944440009', 'Oi, meu chefe não me pagou as horas extras', 'Beto Exemplo');
+  assert.equal(cfg.dados.config.ativo, false);
+  let r = await zap('21944440010', 'Oi, queria falar com um advogado', 'Ana Exemplo');
+  assert.equal(r.dados.acao, 'lead');
+  assert.match(r.dados.resposta.texto, /Recebemos sua mensagem/);
+
+  // ligado no botão: o contato novo já é atendido e triado sozinho
+  assert.equal((await req('PUT', '/api/whatsapp/assistente', { cookie: dona, corpo: { ativo: true } })).status, 200);
+  r = await zap('21944440009', 'Oi, meu chefe não me pagou as horas extras', 'Beto Exemplo');
   assert.equal(r.dados.acao, 'triagem');
   assert.match(r.dados.resposta.texto, /Aqui é Assistente/);
 
@@ -93,7 +99,7 @@ test('assistente pelo WhatsApp: desligado segue a mensagem fixa; ligado entende,
   const daMaria = () => caixa.conversas.find((c) => c.nome === 'Maria Souza');
   assert.equal(daMaria().com_assistente, true);
   assert.equal(caixa.contadores.assistente, 2, "Maria e Beto estão com o assistente");
-  assert.equal(caixa.contadores.abertas, 1, 'abertas da equipe: só a do Fulano (a da Maria está com o assistente)');
+  assert.equal(caixa.contadores.abertas, 2, 'abertas da equipe: Ana e Fulano, que chegaram com o assistente desligado (a da Maria está com ele)');
   let doAssistente = (await req('GET', '/api/whatsapp/assistente/conversas', { cookie: sara })).dados.conversas;
   const conversaMaria = doAssistente.find((c) => c.nome === 'Maria Souza');
   assert.equal(doAssistente.length, 2);
