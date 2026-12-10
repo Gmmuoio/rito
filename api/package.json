@@ -1,6 +1,7 @@
 {
   "name": "rito-api",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Rito: API do painel do escritório (Radar, monitoramento de processos, intimações e WhatsApp)",
   "type": "module",

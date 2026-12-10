@@ -65,9 +65,15 @@ está em [`painel/README.md`](painel/README.md).
 [@luizhfr9](https://x.com/luizhfr9) ·
 [@alcymarjunior](https://x.com/alcymarjunior)
 
+Criado por [@mongarde_](https://x.com/mongarde_). Quer mais projetos como esse? Me siga no X.
+
 Projetos, APIs, fontes e fotos usados estão em [CREDITOS.md](CREDITOS.md).
 
 ## Contribuir e segurança
 
 Quer ajudar? Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Achou uma falha de segurança? Não abra issue pública:
 siga o [SECURITY.md](SECURITY.md). Combinados de convivência em [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
+
+## Licença
+
+[MIT](LICENSE): pode usar, copiar, modificar e distribuir, inclusive comercialmente, mantendo o aviso de copyright.

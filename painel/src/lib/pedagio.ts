@@ -23,6 +23,6 @@ export const CONTRIBUIDORES: Contribuidor[] = [
 ];
 
 /** quem criou o Rito: aparece no fim da página Pedágio ("quer mais projetos como esse?"). Vazio = não aparece. */
-export const AUTOR_X = '';
+export const AUTOR_X = 'mongarde_';
 
 export const linkSeguir = (x: string) => `https://x.com/intent/follow?screen_name=${encodeURIComponent(x)}`;
