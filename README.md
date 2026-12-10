@@ -1,54 +1,73 @@
 <p align="center"><img src="marca/simbolo.svg" width="96" alt="Rito"></p>
 
-# Rito
+<h1 align="center">Rito</h1>
 
-**O sistema aberto para advogados.** Landing page + painel, construído em grupo
-num sprint de **48 horas** *(iniciado em 06/12/2026 às 10h58, horário de Brasília)*.
+<p align="center"><b>O sistema aberto para escritórios de advocacia.</b><br>
+Prazos, processos, clientes, WhatsApp, agenda e financeiro num lugar só, com o site do escritório junto.</p>
 
-## A missão
+<p align="center"><img src="painel/previas/01-radar.jpg" width="900" alt="Radar do Rito"></p>
 
-- **Landing page** do advogado e **painel** do escritório (clientes, processos, prazos, documentos, honorários).
-- **Não reinvente nada.** Use as APIs e os projetos open source que já existem: DataJud do CNJ, DJEN, MNI do PJe, bibliotecas de PDF, componentes prontos. Plugou e funcionou? Segue.
-- **Quem constrói decide:** stack, ferramentas, escopo e layout. Divergiu? Resolve no grupo na hora. Travou? O Matheus desempata.
+O Rito nasceu de um desafio lançado no X: um sprint de 48 horas, em grupo e em público.
+É de graça e o código está todo aqui.
 
-## Arquitetura definida e estrutura
+## O que ele faz
 
-- **`api/`** *(na `main`)* — backend oficial em Node.js 22 + PostgreSQL com Row Level Security (RLS), login próprio por sessão, papéis (`dono`, `advogado`, `estagiario`, `secretaria`), Radar, clientes, processos (DataJud), intimações (DJEN) e prazos. **Sem Supabase.** Guia em [`api/README.md`](api/README.md).
-- **`painel/`** *(na `main`)* — frontend próprio e enxuto em React 19 + TypeScript + Vite + Tailwind CSS v4 consumindo direto a `api/` (sem Docker nem Supabase). Guia de 5 minutos em [`painel/README.md`](painel/README.md).
-- **`landing/`** *(na `main`)* — landing page estática dentro do Provimento 205/2021 da OAB, com `config.js`, formulário "Fale conosco" ligado à `api/` e `privacidade.html` (LGPD). Guia em [`landing/README.md`](landing/README.md).
-- **`marca/`** — mascote, símbolo e cores em [`marca/README.md`](marca/README.md).
+- **Radar:** o dia do escritório numa tela: prazos, audiências, intimações a ler, andamentos novos e o que está atrasado.
+- **Processos:** acompanhamento pelo DataJud (CNJ), intimações do DJEN, prazos contados com o calendário forense de cada tribunal, cronograma do processo e acesso ao PJe pelo MNI.
+- **Peças e petições:** editor de peças, modelos, legislação e jurisprudência, conferência de citações.
+- **Clientes:** ficha completa, CPF/CNPJ validados (inclusive o CNPJ alfanumérico), leads e campanhas.
+- **WhatsApp:** caixa de atendimento por setores, vários números, fila, notas internas e respostas com IA (opcional).
+- **Agenda:** semana em grade de horas, audiências, perícias e lembretes ao cliente.
+- **Financeiro:** contratos e recebimentos, horas, despesas, faturas e relatórios.
+- **Equipe:** cargos com permissão por módulo, chat da equipe e notificações.
+- **Site do escritório:** landing pronta dentro das regras da OAB (Provimento 205/2021), editada pelo painel (textos, contatos e fotos).
+- **Segurança:** cada escritório isolado no banco (Row Level Security), auditoria, LGPD, backup cifrado e bateria de testes de ataque.
 
-## Status e linha do tempo do sprint
+## Telas
 
-*Última atualização: **07/12/2026 às 06h48 (horário de Brasília, UTC-3)**.*
+| | |
+| --- | --- |
+| <img src="painel/previas/07-entrada.jpg" alt="Entrada"> | <img src="painel/previas/02-processos.jpg" alt="Processos"> |
+| <img src="painel/previas/04-whatsapp.jpg" alt="WhatsApp"> | <img src="painel/previas/05-agenda.jpg" alt="Agenda"> |
+| <img src="painel/previas/03-clientes.jpg" alt="Clientes"> | <img src="painel/previas/06-financeiro.jpg" alt="Financeiro"> |
 
-| Data e hora (BRT) | Marco | Situação |
-| --- | --- | --- |
-| 06/12/2026 10h58 | Início do sprint de 48h e identidade visual (`marca/`) na `main` | Concluído |
-| 06/12/2026 14h14 | Abertura da landing base ([PR #9](https://github.com/matheusmongarde/rito/pull/9)) e mapa do escopo da v1 ([Issue #35](https://github.com/matheusmongarde/rito/issues/35), 14h24) | Concluído |
-| 06/12/2026 21h08 | Merge da `api/` oficial na `main` ([PR #37](https://github.com/matheusmongarde/rito/pull/37)): auth, RLS, Radar, DataJud, DJEN, clientes e prazos | Na `main` |
-| 06/12/2026 21h31 | Desempate de arquitetura ([#10](https://github.com/matheusmongarde/rito/issues/10)): `api/` como backend único (sem Supabase) e `painel/` enxuto do zero; fork do DeskcommCRM ([PR #36](https://github.com/matheusmongarde/rito/pull/36)) fechado | Decidido |
-| 06/12/2026 21h40 | Merge da landing base em `landing/` ([PR #9](https://github.com/matheusmongarde/rito/pull/9)) e fechamento das issues consolidadas ([#13](https://github.com/matheusmongarde/rito/issues/13), [#14](https://github.com/matheusmongarde/rito/issues/14), [#15](https://github.com/matheusmongarde/rito/issues/15), [#16](https://github.com/matheusmongarde/rito/issues/16), [#26](https://github.com/matheusmongarde/rito/issues/26)) | Na `main` |
-| 06/12/2026 23h28 | UF e fuso horário por escritório ([PR #43](https://github.com/matheusmongarde/rito/pull/43), `@xCONEx`) e calendário forense oficial de 9 tribunais ([PR #44](https://github.com/matheusmongarde/rito/pull/44), 23h38–23h51) | Aprovados (alinhando migrações do #44 com #38) |
-| 07/12/2026 01h16 | Atualização pesada do MNI 2.2.2 do PJe ([PR #38](https://github.com/matheusmongarde/rito/pull/38), `@mastof`): RLS por usuário, segredo de justiça, Rito Coletor A3 (Windows), tabela `tribunais_sistemas` e 73 testes | Aprovado (aguardando ok para merge) |
-| 07/12/2026 06h46 | Merge do esqueleto leve do `painel/` ([PR #39](https://github.com/matheusmongarde/rito/pull/39), fecha [#10](https://github.com/matheusmongarde/rito/issues/10)) e da landing completa com formulário + `privacidade.html` + `config.js` ([PR #40](https://github.com/matheusmongarde/rito/pull/40), fecha [#17](https://github.com/matheusmongarde/rito/issues/17) e [#18](https://github.com/matheusmongarde/rito/issues/18)) | Na `main` |
+## Rodar no seu computador
 
-Veja o checklist vivo da v1 na [Issue #35](https://github.com/matheusmongarde/rito/issues/35) e o roteiro de demonstração na [Issue #34](https://github.com/matheusmongarde/rito/issues/34).
+Precisa só do **Node.js 22.13+**. Não precisa instalar PostgreSQL nem Docker: a `api/` traz um banco local em arquivo.
 
-## Só 4 cuidados (pra não virar dor de cabeça depois)
+```sh
+git clone https://github.com/matheusmongarde/rito.git
+cd rito/api && npm ci && cp .env.example .env
+npm run banco-local        # terminal 1
+npm start                  # terminal 2 (API em http://127.0.0.1:3000)
+cd ../painel && npm ci && npm run dev   # terminal 3 (painel em http://127.0.0.1:5173)
+```
 
-1. **Licença do que você incorporar.** MIT, Apache e BSD são tranquilas. GPL e AGPL obrigam a abrir o código de tudo que usar junto. Anote o que entrou em [CREDITOS.md](CREDITOS.md).
-2. **Termos das APIs.** Use API oficial ou pública. Raspar site que proíbe nos termos de uso (o JusBrasil, por exemplo) pode virar processo contra quem distribui.
-3. **Nada de dado real nem de segredo no repositório:** sem nome, CPF ou processo de cliente de verdade, e sem chave, senha ou token. Segredo vai em `.env`.
-4. **Landing dentro da OAB:** sem promessa de resultado, sem preço como chamariz e sem captação de clientes (Provimento 205/2021).
+Na primeira vez, o painel abre o passo a passo para criar o escritório. O guia completo, com o `.env` e os erros comuns,
+está em [`painel/README.md`](painel/README.md).
 
-## Como mandar código
+## Como está organizado
 
-1. Escolha uma issue aberta em [#35](https://github.com/matheusmongarde/rito/issues/35) e comente `"peguei"`.
-2. Crie uma branch (`git checkout -b sua-coisa`).
-3. Abra um PR. **Qualquer pessoa do grupo** pode revisar e fazer o merge.
-4. Quebrou a `main`? Conserta na hora ou reverte.
+- **[`api/`](api/README.md):** backend em Node.js 22 + PostgreSQL com RLS, sem framework. Migrações rodam sozinhas ao subir.
+- **[`painel/`](painel/README.md):** React 19 + TypeScript + Vite + Tailwind CSS v4.
+- **[`landing/`](landing/README.md):** site estático do escritório, com formulário ligado à `api/` e política de privacidade.
+- **[`marca/`](marca/README.md):** símbolo, mascote e cores.
 
-Detalhes em [CONTRIBUTING.md](CONTRIBUTING.md). Falha de segurança vai em
-particular, ver [SECURITY.md](SECURITY.md). Combinados de convivência:
-[CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
+## Quem fez o Rito
+
+[@ulyssesvercosa](https://x.com/ulyssesvercosa) ·
+[@_Anderson_kl](https://x.com/_Anderson_kl) ·
+[@FelipeMolenda](https://x.com/FelipeMolenda) ·
+[@euyuriadriel](https://x.com/euyuriadriel) ·
+[@lucashfelix47](https://x.com/lucashfelix47) ·
+[@Rakiidan](https://x.com/Rakiidan) ·
+[@cavalcareadv](https://x.com/cavalcareadv) ·
+[@luizhfr9](https://x.com/luizhfr9) ·
+[@alcymarjunior](https://x.com/alcymarjunior)
+
+Projetos, APIs, fontes e fotos usados estão em [CREDITOS.md](CREDITOS.md).
+
+## Contribuir e segurança
+
+Quer ajudar? Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Achou uma falha de segurança? Não abra issue pública:
+siga o [SECURITY.md](SECURITY.md). Combinados de convivência em [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).

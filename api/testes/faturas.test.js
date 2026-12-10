@@ -32,6 +32,7 @@ before(async () => {
   await socket.start();
   const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
   Object.assign(process.env, {
+    CADASTRO_ABERTO: '1', // os testes criam vários escritórios (sem a variável, só a primeira conta)
     DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`,
     DB_PAPEL: 'rito_app',
     PG_MAX_CONEXOES: '1',

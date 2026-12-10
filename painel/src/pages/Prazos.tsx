@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  CalendarClock,
   Calendar as CalendarIcon,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -28,12 +30,14 @@ import {
   formatarDataCurta,
   formatarDataDiaMes,
   formatarRelativoPrazo,
+  gradeCalendarioMes,
   hojeIso,
   iniciais,
   somarDiasIso,
   tomAvatar,
 } from '../lib/format';
 
+import { Kpi, Migalha, Paginado, Topo } from '../ui/kit';
 interface Props {
   sessao: SessaoRito;
   buscaGlobal: string;
@@ -72,8 +76,8 @@ function estiloCartaoPrazo(p: Prazo): { card: string; badge: string } {
   const diff = diffDiasIso(p.vencimento);
   if (diff <= 0) {
     return {
-      card: 'bg-[#fde5dd] border-[#f4b9a6] text-[#7c2916]',
-      badge: 'bg-[#e07a5f]/20 text-[#9a3412]',
+      card: 'bg-[#f3f1ec] border-black/10 text-[#7c2916]',
+      badge: 'bg-[#1c2026]/20 text-[#9a3412]',
     };
   }
   if (diff <= 2) {
@@ -83,12 +87,12 @@ function estiloCartaoPrazo(p: Prazo): { card: string; badge: string } {
     };
   }
   return {
-    card: 'bg-[#dde9fb] border-[#bdd4f7] text-[#1f4276]',
+    card: 'bg-[var(--r-sup-3)] border-[var(--r-borda-forte)] text-[var(--r-tinta)]',
     badge: 'bg-blue-600/15 text-blue-800',
   };
 }
 
-export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) {
+export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo, embutida }: Props & { embutida?: boolean }) {
   const hoje = hojeIso();
   const [anoMes, setAnoMes] = useState<{ ano: number; mes: number }>(() => {
     const [y, m] = hoje.split('-').map(Number);
@@ -115,6 +119,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
   const [diasCalc, setDiasCalc] = useState('15');
   const [diasUteis, setDiasUteis] = useState(true);
   const [previaCalc, setPreviaCalc] = useState<{ vencimento: string; observacao: string } | null>(null);
+  const [erroModal, setErroModal] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   // Adiamento inline no painel lateral
@@ -127,7 +132,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
     setErro(null);
     try {
       const [pz, pr, cl] = await Promise.all([
-        prazosApi.listar('todos'),
+        prazosApi.listar('todos', undefined, { porEquipe: true }),
         processosApi.listar().catch(() => ({ processos: [] })),
         clientesApi.listar().catch(() => ({ clientes: [] })),
       ]);
@@ -195,23 +200,16 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento))[0] ?? null;
   }, [prazos]);
 
-  // Grade do mês (35 ou 42 dias)
-  const diasGradeMes = useMemo(() => {
-    const primeiro = new Date(Date.UTC(anoMes.ano, anoMes.mes, 1));
-    const inicioSemana = primeiro.getUTCDay();
-    const inicioGrade = new Date(Date.UTC(anoMes.ano, anoMes.mes, 1 - inicioSemana));
-    return Array.from({ length: 35 }, (_, i) => {
-      const dt = new Date(inicioGrade.getTime() + i * 86400000);
-      const iso = dt.toISOString().slice(0, 10);
-      return {
-        iso,
-        dia: dt.getUTCDate(),
-        mesAtual: dt.getUTCMonth() === anoMes.mes,
-        ehHoje: iso === hoje,
-        itens: filtrados.filter((p) => p.vencimento.slice(0, 10) === iso),
-      };
-    });
-  }, [anoMes, filtrados, hoje]);
+  // Grade do mês (28, 35 ou 42 dias para nunca cortar os últimos dias em meses de 6 semanas)
+  const diasGradeMes = useMemo(
+    () =>
+      gradeCalendarioMes(anoMes.ano, anoMes.mes).map((d) => ({
+        ...d,
+        ehHoje: d.iso === hoje,
+        itens: filtrados.filter((p) => p.vencimento.slice(0, 10) === d.iso),
+      })),
+    [anoMes, filtrados, hoje],
+  );
 
   // Grade semanal (a partir de segunda/domingo desta semana)
   const diasGradeSemana = useMemo(() => {
@@ -240,17 +238,19 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
   async function calcularPrevia() {
     const n = Number(diasCalc);
     if (!inicioCalc || !n || n <= 0) return;
+    setErroModal(null);
     try {
       const r = await prazosApi.calcular({ inicio: inicioCalc, dias: n, dias_uteis: diasUteis });
       setPreviaCalc({ vencimento: r.vencimento, observacao: r.observacao });
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao calcular vencimento.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao calcular vencimento.');
     }
   }
 
   async function criarPrazo(e: FormEvent) {
     e.preventDefault();
     setSalvando(true);
+    setErroModal(null);
     setErro(null);
     try {
       const res = await prazosApi.criar({
@@ -267,13 +267,14 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
       await carregar();
       setSelecionadoId(res.prazo.id);
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao criar prazo.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao criar prazo.');
     } finally {
       setSalvando(false);
     }
   }
 
   async function marcarCumprido(id: number) {
+    setErro(null);
     try {
       await prazosApi.cumprir(id);
       await carregar();
@@ -283,6 +284,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
   }
 
   async function reabrirPrazo(id: number) {
+    setErro(null);
     try {
       await prazosApi.reabrir(id);
       await carregar();
@@ -294,6 +296,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
   async function salvarAdiamento(e: FormEvent) {
     e.preventDefault();
     if (!selecionado || !novoVenc || !motivoAdiar.trim()) return;
+    setErro(null);
     try {
       await prazosApi.adiar(selecionado.id, novoVenc, motivoAdiar.trim());
       setAdiando(false);
@@ -308,25 +311,13 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
 
   return (
     <div className="space-y-5">
-      {/* Faixa de KPIs no topo (Ref 3 SalesMaster) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {[
-          { label: 'Prazos em aberto', valor: metricas.abertos, pill: 'bg-[#eae5fb] text-[#543a9e]' },
-          { label: 'Hoje e amanhã', valor: metricas.urgentes, pill: 'bg-[#fde5dd] text-[#b54e35]' },
-          { label: 'Atrasados', valor: metricas.atrasados, pill: 'bg-red-100 text-red-700' },
-          { label: 'Cumpridos', valor: metricas.cumpridos, pill: 'bg-[#dff2ea] text-[#1e6a52]' },
-        ].map((k) => (
-          <div
-            key={k.label}
-            className="card-superficie rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2"
-          >
-            <span className="text-xs font-medium text-neutral-600">{k.label}</span>
-            <span className={`min-w-[36px] text-center rounded-xl px-2.5 py-1 text-sm font-semibold tabular-nums ${k.pill}`}>
-              {k.valor}
-            </span>
-          </div>
-        ))}
-      </div>
+      {!embutida && <Topo linha={<Migalha para="processos" rotulo="Processos" />} titulo="Prazos" />}
+      {!embutida && <div className="k-grade k-g4">
+        <Kpi icone={CalendarClock} rotulo="Em aberto" valor={metricas.abertos} />
+        <Kpi icone={Clock} rotulo="Hoje e amanhã" valor={metricas.urgentes} nota={metricas.urgentes ? 'olhe primeiro' : 'nada para já'} />
+        <Kpi icone={AlertTriangle} rotulo="Atrasados" valor={metricas.atrasados} tom={metricas.atrasados ? 'urgente' : undefined} nota={metricas.atrasados ? 'resolva primeiro' : 'nenhum atrasado'} />
+        <Kpi icone={CheckCircle2} rotulo="Cumpridos" valor={metricas.cumpridos} tom="ok" />
+      </div>}
 
       {erro && (
         <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
@@ -338,7 +329,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
       {/* Workspace de 3 colunas (Ref 2 + Ref 3) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Coluna esquerda: mini-calendário + lembrete em destaque + filtros (Ref 2) */}
-        <aside className="xl:col-span-3 space-y-4">
+        <aside className={`xl:col-span-3 space-y-4 ${embutida ? 'hidden' : ''}`}>
           {/* Card em destaque: Próximo prazo (inspirado no card teal da Ref 2) */}
           <div className="rounded-[24px] bg-[#145353] text-white p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
@@ -374,7 +365,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                       type="button"
                       onClick={() => void marcarCumprido(proximoPrazo.id)}
                       title="Marcar como cumprido"
-                      className="w-9 h-9 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white flex items-center justify-center transition cursor-pointer"
+                      className="w-9 h-9 rounded-full bg-[#1c2026] hover:bg-black text-white flex items-center justify-center transition cursor-pointer"
                     >
                       <Check className="w-4 h-4" />
                     </button>
@@ -432,7 +423,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                 >
                   {d.dia}
                   {d.itens.length > 0 && !d.ehHoje && (
-                    <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#e07a5f]" />
+                    <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#1c2026]" />
                   )}
                 </button>
               ))}
@@ -444,7 +435,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
             <div className="text-xs font-semibold text-[#1c2026] uppercase tracking-wider">Filtros</div>
             {(
               [
-                ['abertos', 'Prazos em aberto', 'accent-[#e07a5f]'],
+                ['abertos', 'Prazos em aberto', 'accent-[#1c2026]'],
                 ['cumpridos', 'Cumpridos', 'accent-emerald-600'],
                 ['perdidos', 'Perdidos', 'accent-red-600'],
               ] as const
@@ -463,7 +454,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
         </aside>
 
         {/* Coluna central: Calendário / Semana / Lista */}
-        <section className="xl:col-span-6 card-superficie rounded-[26px] p-5 space-y-4">
+        <section className={`${embutida ? 'xl:col-span-8' : 'xl:col-span-6'} card-superficie rounded-[26px] p-5 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
@@ -493,7 +484,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                     type="button"
                     onClick={() => setVisao(v)}
                     className={`px-3 py-1 rounded-full capitalize transition cursor-pointer ${
-                      visao === v ? 'bg-[#e07a5f] text-white' : 'text-neutral-600 hover:text-[#1c2026]'
+                      visao === v ? 'bg-[#1c2026] text-white' : 'text-neutral-600 hover:text-[#1c2026]'
                     }`}
                   >
                     {v === 'mes' ? 'Mês' : v === 'semana' ? 'Semana' : 'Lista'}
@@ -504,8 +495,11 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
               {sessao.permissoes.advogado && (
                 <button
                   type="button"
-                  onClick={() => setModalNovo(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-[#e07a5f] text-white px-3.5 py-2 text-xs font-medium transition cursor-pointer"
+                  onClick={() => {
+                    setErroModal(null);
+                    setModalNovo(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white px-3.5 py-2 text-xs font-medium transition cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Novo prazo
@@ -533,7 +527,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                       <span
                         className={`text-[11px] tabular-nums w-6 h-6 rounded-full flex items-center justify-center ${
                           cel.ehHoje
-                            ? 'bg-[#e07a5f] text-white font-semibold'
+                            ? 'bg-[#1c2026] text-white font-semibold'
                             : cel.mesAtual
                               ? 'text-neutral-600'
                               : 'text-neutral-300'
@@ -581,13 +575,13 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                   key={d.iso}
                   className={`rounded-2xl p-2.5 border min-h-[260px] flex flex-col gap-2 ${
                     d.ehHoje
-                      ? 'bg-[#f8eadc]/40 border-[#e07a5f]/40'
+                      ? 'bg-[#f8eadc]/40 border-black/20'
                       : 'bg-[#faf9f7] border-black/[0.05]'
                   }`}
                 >
                   <div className="text-center pb-2 border-b border-black/[0.05]">
                     <div className="text-[11px] text-neutral-500">{d.rotulo}</div>
-                    <div className={`text-lg font-semibold tabular-nums ${d.ehHoje ? 'text-[#e07a5f]' : 'text-[#1c2026]'}`}>
+                    <div className={`text-lg font-semibold tabular-nums ${d.ehHoje ? 'text-neutral-500' : 'text-[#1c2026]'}`}>
                       {d.dia}
                     </div>
                   </div>
@@ -624,7 +618,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                   Nenhum prazo encontrado com os filtros atuais.
                 </div>
               )}
-              {filtrados.map((p) => {
+              <Paginado itens={filtrados} rotulo="prazos">{(visFiltrados) => visFiltrados.map((p) => {
                 const rel = formatarRelativoPrazo(p.vencimento);
                 const st = estiloCartaoPrazo(p);
                 return (
@@ -656,13 +650,13 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                     </div>
                   </button>
                 );
-              })}
+              })}</Paginado>
             </div>
           )}
         </section>
 
         {/* Coluna direita: Detalhes do prazo selecionado (Ref 3 Schedule Details) */}
-        <aside className="xl:col-span-3 card-superficie rounded-[26px] p-5 space-y-4">
+        <aside className={`${embutida ? 'xl:col-span-4' : 'xl:col-span-3'} card-superficie rounded-[26px] p-5 space-y-4`}>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-[#1c2026]">Detalhes do prazo</h3>
             {selecionado && (
@@ -728,7 +722,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                       <button
                         type="button"
                         onClick={() => void marcarCumprido(selecionado.id)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white py-2 text-xs font-medium transition cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1c2026] hover:bg-black text-white py-2 text-xs font-medium transition cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
                         Cumprir
@@ -835,6 +829,11 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
             </div>
 
             <form onSubmit={criarPrazo} className="space-y-3.5">
+              {erroModal && (
+                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  {erroModal}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">Descrição</label>
                 <input
@@ -842,7 +841,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
                   placeholder="Ex.: Protocolar contestação / réplica"
-                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-[#e07a5f]"
+                  className="w-full rounded-2xl border border-black/10 bg-[#faf9f7] px-3.5 py-2.5 text-sm focus:outline-none focus:bg-white focus:border-black/30"
                 />
               </div>
 
@@ -943,14 +942,14 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                         type="checkbox"
                         checked={diasUteis}
                         onChange={(e) => setDiasUteis(e.target.checked)}
-                        className="accent-[#e07a5f]"
+                        className="accent-[#1c2026]"
                       />
                       Contar só dias úteis (CPC)
                     </label>
                     <button
                       type="button"
                       onClick={() => void calcularPrevia()}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#e07a5f] cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-500 cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
                       Calcular prévia
@@ -976,7 +975,7 @@ export function PaginaPrazos({ sessao, buscaGlobal, onAtualizarResumo }: Props) 
                 <button
                   type="submit"
                   disabled={salvando}
-                  className="rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60"
+                  className="rounded-full bg-[#1c2026] hover:bg-black text-white px-5 py-2 text-xs font-medium transition cursor-pointer disabled:opacity-60"
                 >
                   {salvando ? 'Salvando...' : 'Salvar prazo'}
                 </button>

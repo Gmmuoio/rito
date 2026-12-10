@@ -1,17 +1,55 @@
 // Rotas de processos e movimentações (monitoramento pelo DataJud).
 // Secretaria: vê número, tribunal e clientes do processo; NÃO vê movimentações, anotações nem prazos.
 import { linha, linhas, query, transacao, FUSO } from './db.js';
-import { falha, texto, inteiro, opcao, booleano, data } from './http.js';
+import { falha, texto, inteiro, opcao, booleano, data, ErroHttp } from './http.js';
 import { ehJuridico, exigirJuridico, exigirAdvogado, exigirMembro } from './auth.js';
 import { lerNumeroCnj, SEGMENTOS } from './cnj.js';
 import { sincronizarEmSegundoPlano, sincronizando, estadoMonitor } from './monitor.js';
 import { sugerirPrazo, classificar } from './movimentos.js';
 import { calcularVencimento } from './datas.js';
+import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { emSegundoPlano, consultarProcessoDjen, consultandoDjen } from './intimacoes.js';
+import { analisarProcesso, resumoComIa } from './analise.js';
+import { equipeDoPedido } from './rotas-equipes.js';
 
 const POLOS = ['ativo', 'passivo', 'terceiro'];
 const LIMITE_MANUAL_MIN = 5;
+
+// último andamento de cada processo da lista: o mais recente entre o DataJud e a publicação no DJEN (2 consultas no total)
+const ROTULO_ANDAMENTO = {
+  transito: 'Trânsito em julgado', sentenca: 'Sentença', acordao: 'Acórdão', decisao: 'Decisão', citacao: 'Citação',
+  intimacao: 'Intimação', despacho: 'Despacho', audiencia: 'Audiência', decurso: 'Decurso de prazo', baixa: 'Baixa',
+};
+async function ultimosAndamentos(ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const fuso = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
+  const [movs, ints] = await Promise.all([
+    linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_hora, nome, complementos, vista_em
+      FROM movimentacoes WHERE processo_id = ANY($1) ORDER BY processo_id, data_hora DESC, id DESC`, [ids]),
+    linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_disponibilizacao, tipo_comunicacao, tipo_documento, lida_em
+      FROM intimacoes WHERE processo_id = ANY($1) AND NOT cancelada AND principal_id IS NULL
+      ORDER BY processo_id, data_disponibilizacao DESC, id DESC`, [ids]),
+  ]);
+  for (const m of movs) {
+    const { relevante, tipo } = classificar(m);
+    out.set(m.processo_id, {
+      origem: 'datajud', id: m.id, data: new Date(m.data_hora).toLocaleDateString('en-CA', { timeZone: fuso }), data_hora: m.data_hora,
+      nome: m.nome, relevante, tipo, rotulo: tipo ? ROTULO_ANDAMENTO[tipo] : null, novo: !m.vista_em,
+    });
+  }
+  for (const i of ints) {
+    const data = String(i.data_disponibilizacao).slice(0, 10);
+    const atual = out.get(i.processo_id);
+    if (atual && atual.data >= data) continue; // no mesmo dia, o andamento do DataJud é mais informativo
+    out.set(i.processo_id, {
+      origem: 'djen', id: i.id, data, data_hora: null, nome: [i.tipo_comunicacao, i.tipo_documento].filter(Boolean).join(' · ') || 'Publicação no DJEN',
+      relevante: !/distribui/i.test(i.tipo_comunicacao || ''), tipo: 'intimacao', rotulo: 'Publicação no DJEN', novo: !i.lida_em,
+    });
+  }
+  return out;
+}
 
 async function clientesDoProcesso(ids) {
   if (!ids.length) return new Map();
@@ -27,7 +65,7 @@ function apresentar(p, u, clientes = []) {
   const base = {
     id: p.id, numero_cnj: p.numero_cnj, tribunal: p.tribunal, segmento: SEGMENTOS[p.segmento] || null,
     clientes, responsavel: p.responsavel_id ? { id: p.responsavel_id, nome: p.responsavel_nome } : null,
-    arquivado: !!p.arquivado_em, caso_id: p.caso_id ?? null,
+    arquivado: !!p.arquivado_em, caso_id: p.caso_id ?? null, equipe_id: p.setor_id ?? null,
   };
   if (!ehJuridico(u)) return base;
   return {
@@ -72,9 +110,11 @@ async function cadastrar(numero, u, extras = {}) {
   const existente = await linha('SELECT id FROM processos WHERE numero_limpo = $1', [cnj.limpo]);
   if (existente) falha(409, 'Este processo já está cadastrado no escritório.', { id: existente.id });
   const responsavel = await exigirMembro(extras.responsavel_id ?? u.id, u.conta_id);
-  const p = await linha(`INSERT INTO processos (numero_cnj, numero_limpo, tribunal, segmento, responsavel_id, anotacoes, monitorar)
-    VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, tribunal`,
-  [cnj.formatado, cnj.limpo, cnj.tribunal, cnj.segmento, responsavel, extras.anotacoes ?? null, !!cnj.tribunal]);
+  // cadastrado com uma equipe escolhida no painel, o processo já nasce nela (senão sumia da lista filtrada por equipe)
+  const setor = extras.equipe ? (await linha('SELECT id FROM wa_setores WHERE id = $1 AND ativo', [extras.equipe]))?.id ?? null : null;
+  const p = await linha(`INSERT INTO processos (numero_cnj, numero_limpo, tribunal, segmento, responsavel_id, anotacoes, monitorar, setor_id)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, tribunal`,
+  [cnj.formatado, cnj.limpo, cnj.tribunal, cnj.segmento, responsavel, extras.anotacoes ?? null, !!cnj.tribunal, setor]);
   // intimações que já chegaram pelo DJEN (pela OAB) passam a apontar para o processo
   await query('UPDATE intimacoes SET processo_id = $1 WHERE numero_limpo = $2 AND processo_id IS NULL', [p.id, cnj.limpo]);
   return p;
@@ -118,6 +158,8 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     if (resp) add('p.responsavel_id = ?', resp);
     const trib = params.get('tribunal');
     if (trib) add('p.tribunal = ?', String(trib).toLowerCase().slice(0, 20));
+    const equipe = equipeDoPedido(req); // equipe escolhida no painel (X-Rito-Equipe)
+    if (equipe) add('p.setor_id = ?', equipe);
     const mon = booleano(params.get('monitorado'));
     if (mon !== null) add('p.monitorar = ?', mon);
     if (!booleano(params.get('arquivados'), false)) filtros.push('p.arquivado_em IS NULL');
@@ -133,7 +175,9 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
       ORDER BY (SELECT count(*) FROM movimentacoes m WHERE m.processo_id = p.id AND m.vista_em IS NULL) DESC, p.criado_em DESC
       LIMIT ${limite}`, valores);
     const cli = await clientesDoProcesso(lista.map((p) => p.id));
-    return [200, { processos: lista.map((p) => apresentar(p, u, cli.get(p.id) || [])) }];
+    // último andamento (nome da movimentação, tipo da intimação) é conteúdo jurídico: a secretaria não recebe
+    const ultimos = ehJuridico(u) ? await ultimosAndamentos(lista.map((p) => p.id)) : new Map();
+    return [200, { processos: lista.map((p) => ({ ...apresentar(p, u, cli.get(p.id) || []), ultimo_andamento: ultimos.get(p.id) ?? null })) }];
   }
 
   if (caminho === '/api/processos' && m === 'POST') {
@@ -141,6 +185,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     const extras = {
       responsavel_id: inteiro(corpo.responsavel_id, { campo: 'responsável' }),
       anotacoes: texto(corpo.anotacoes, { campo: 'anotações', max: 5000 }),
+      equipe: equipeDoPedido(req),
     };
     if (corpo.cliente_ids !== undefined && !Array.isArray(corpo.cliente_ids)) falha(400, 'cliente_ids precisa ser uma lista.');
     const novo = await transacao(async () => {
@@ -168,8 +213,13 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
       if (cnj.erro) { resultado.invalidos.push({ numero: String(n).slice(0, 40), erro: cnj.erro }); continue; }
       const ja = await linha('SELECT id FROM processos WHERE numero_limpo = $1', [cnj.limpo]);
       if (ja) { resultado.repetidos.push({ numero: cnj.formatado, id: ja.id }); continue; }
-      const p = await cadastrar(cnj.limpo, u);
-      resultado.cadastrados.push({ numero: cnj.formatado, id: p.id, monitorado: !!p.tribunal });
+      try {
+        const p = await cadastrar(cnj.limpo, u);
+        resultado.cadastrados.push({ numero: cnj.formatado, id: p.id, monitorado: !!p.tribunal });
+      } catch (e) { // já cadastrado (e fora da sua visão) ou repetido na lista: segue com os outros
+        if (e.code !== '23505' && !(e instanceof ErroHttp && e.status === 409)) throw e;
+        resultado.repetidos.push({ numero: cnj.formatado, id: null });
+      }
     }
     // a rotina automática faz a primeira consulta de cada um (sem travar esta requisição)
     return [201, resultado];
@@ -221,8 +271,9 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
 
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/clientes$/)) && m === 'POST') {
     const id = Number(r[1]);
+    // ligar cliente a processo pode liberar a consulta pelo WhatsApp (modo "todos"): ato de advogado
+    exigirAdvogado(u);
     if (!(await linha('SELECT id FROM processos WHERE id = $1', [id]))) falha(404, 'Processo não encontrado.');
-    if (corpo.whatsapp_consulta !== undefined) exigirAdvogado(u);
     await vincularClientes(id, [{ cliente_id: corpo.cliente_id, polo: corpo.polo, whatsapp_consulta: corpo.whatsapp_consulta }]);
     return [200, { clientes: (await clientesDoProcesso([id])).get(id) || [] }];
   }
@@ -251,7 +302,8 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     return [200, { processos }];
   }
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/clientes\/(\d+)$/)) && m === 'DELETE') {
-    await query('DELETE FROM processo_clientes WHERE processo_id = $1 AND cliente_id = $2', [Number(r[1]), Number(r[2])]);
+    exigirAdvogado(u);
+    if (!(await query('DELETE FROM processo_clientes WHERE processo_id = $1 AND cliente_id = $2', [Number(r[1]), Number(r[2])])).rowCount) falha(404, 'Vínculo não encontrado.');
     return [200, { ok: true }];
   }
 
@@ -275,12 +327,21 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
         m.vista_em IS NULL AS nova, m.vista_em, v.nome AS vista_por, m.criado_em AS detectada_em,
         EXISTS (SELECT 1 FROM prazos z WHERE z.movimentacao_id = m.id) AS tem_prazo
       FROM movimentacoes m LEFT JOIN usuarios v ON v.id = m.vista_por
-      WHERE m.processo_id = $1 ORDER BY m.data_hora DESC`, [id]);
+      WHERE m.processo_id = $1 ORDER BY m.data_hora DESC LIMIT $2`, [id, inteiro(params?.get('limite'), { campo: 'limite', max: 2000 }) || 300]);
     for (const mv of lista) {
       mv.tipo = classificar(mv).tipo;
       if (mv.relevante && !mv.tem_prazo) mv.prazo_sugerido = sugerirPrazo(mv, { segmento: p.segmento, grau: mv.grau || p.grau });
     }
     return [200, { movimentacoes: lista }];
+  }
+
+  // análise do processo (regras; com ?ia=1, o resumo reescrito pela IA do escritório, com trava contra invenção)
+  if ((r = caminho.match(/^\/api\/processos\/(\d+)\/analise$/)) && m === 'GET') {
+    exigirJuridico(u);
+    const a = await analisarProcesso(Number(r[1]));
+    if (!a) falha(404, 'Processo não encontrado.');
+    if (booleano(params.get('ia'), false)) a.resumo = await resumoComIa(a);
+    return [200, a];
   }
 
   if ((r = caminho.match(/^\/api\/processos\/(\d+)\/movimentacoes\/vistas$/)) && m === 'POST') {
@@ -301,7 +362,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
 
   if ((r = caminho.match(/^\/api\/movimentacoes\/(\d+)\/prazo$/)) && m === 'POST') {
     exigirAdvogado(u);
-    const mv = await linha(`SELECT m.*, p.segmento, p.grau AS grau_processo, p.responsavel_id,
+    const mv = await linha(`SELECT m.*, p.segmento, p.tribunal, p.grau AS grau_processo, p.responsavel_id,
         to_char(m.data_hora AT TIME ZONE $2, 'YYYY-MM-DD') AS dia_local
       FROM movimentacoes m JOIN processos p ON p.id = m.processo_id WHERE m.id = $1`, [Number(r[1]), FUSO]);
     if (!mv) falha(404, 'Movimentação não encontrada.');
@@ -311,7 +372,8 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
     // início padrão: dia da movimentação no horário de Brasília
     const inicio = data(corpo.inicio, { campo: 'início' }) ?? mv.dia_local;
     const ajustes = await lerAjustes();
-    const vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados: ajustes.feriados });
+    const calendario = await calendarioDoTribunal(mv.tribunal, anosDoPrazo(inicio, dias));
+    const vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados: ajustes.feriados, calendario });
     const descricao = texto(corpo.descricao, { campo: 'descrição', max: 300 }) || sugestao.descricao;
     const responsavel = await exigirMembro(inteiro(corpo.responsavel_id, { campo: 'responsável' }) ?? mv.responsavel_id ?? u.id, u.conta_id);
     const prazo = await transacao(async () => {
@@ -320,7 +382,7 @@ export async function rotasProcessos(req, caminho, corpo, u, params) {
       await query('UPDATE movimentacoes SET vista_em = COALESCE(vista_em, now()), vista_por = COALESCE(vista_por, $2) WHERE id = $1', [mv.id, u.id]);
       return z;
     });
-    return [201, { prazo, base_sugerida: sugestao.base || null, observacao: 'Vencimento estimado: confira no tribunal (feriados locais e suspensões de expediente).' }];
+    return [201, { prazo, base_sugerida: sugestao.base || null, avisos: avisosDoCalendario(calendario, mv.tribunal, inicio, vencimento), observacao: 'Vencimento estimado: confira no tribunal (feriados locais e suspensões de expediente).' }];
   }
 
   // ---------- intimação de processo ainda não cadastrado → cadastra e monitora ----------

@@ -7,8 +7,9 @@
 // Datas (Lei 11.419/2006, art. 4º, §§ 3º e 4º; CPC, art. 224): publicação = 1º dia útil seguinte à disponibilização;
 // o prazo começa no 1º dia útil seguinte à publicação (calcularVencimento já pula o dia de início).
 import { banco, comConta, transacao, linha, linhas, query, foraDoContexto } from './db.js';
-import { consultarComunicacoes, normalizarComunicacao, ErroDjen } from './djen.js';
-import { somarDias, diaUtil, hoje as hojeLocal } from './datas.js';
+import { consultarComunicacoes, normalizarComunicacao, baixarCertidao, ErroDjen } from './djen.js';
+import { somarDias, temExpediente, hoje as hojeLocal } from './datas.js';
+import { calendarioDoTribunal } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
 import { proximaAposFalha } from './monitor.js';
 import { consultarTermo } from './termos.js';
@@ -20,19 +21,32 @@ const HORAS_ENTRE_CONSULTAS = 6;   // o DJEN publica nos dias úteis; 4 consulta
 // comunicações só informativas: gravadas como lidas (aparecem no processo, não ocupam o Radar)
 const INFORMATIVA = /lista de distribui|distribui[cç][aã]o/i;
 
-export function dataPublicacao(disponibilizacao, feriados = []) {
+export function dataPublicacao(disponibilizacao, feriados = [], calendario = null) {
   const extras = new Set(feriados);
+  // publicação: 1º dia COM EXPEDIENTE depois da disponibilização (a suspensão de prazos só pesa na contagem)
   let d = somarDias(disponibilizacao, 1);
-  while (!diaUtil(d, extras)) d = somarDias(d, 1);
+  while (!temExpediente(d, extras, calendario)) d = somarDias(d, 1);
   return d;
 }
 
 // Grava comunicações (dentro da conta). Devolve quantas são novas.
 async function gravar(itens, { oabId = null, marcarAntesDe = null } = {}) {
   const { feriados } = await lerAjustes();
-  const linhasNovas = itens.map(normalizarComunicacao)
-    .filter((c) => Number.isFinite(c.djen_id) && c.numero_limpo.length === 20 && c.data_disponibilizacao)
-    .map((c) => ({ ...c, data_publicacao: dataPublicacao(c.data_disponibilizacao, feriados), lida: (!!marcarAntesDe && c.data_disponibilizacao < marcarAntesDe) || INFORMATIVA.test(c.tipo_comunicacao || '') }));
+  // uma comunicação só uma vez por lote: a paginação por deslocamento do DJEN pode repetir item entre páginas, e o
+  // INSERT ... ON CONFLICT DO UPDATE falha inteiro ("cannot affect row a second time") com o mesmo djen_id duas vezes
+  const porId = new Map();
+  for (const c of itens.map(normalizarComunicacao)) {
+    if (Number.isFinite(c.djen_id) && c.numero_limpo.length === 20 && c.data_disponibilizacao) porId.set(c.djen_id, c);
+  }
+  const validas = [...porId.values()];
+  // publicação pelo calendário do tribunal de cada comunicação (quando cadastrado; senão, a lista genérica)
+  const calendarios = new Map();
+  for (const sigla of new Set(validas.map((c) => String(c.sigla_tribunal || '').toLowerCase()).filter(Boolean))) {
+    const anos = [...new Set(validas.filter((c) => String(c.sigla_tribunal || '').toLowerCase() === sigla).map((c) => Number(c.data_disponibilizacao.slice(0, 4))))];
+    calendarios.set(sigla, await calendarioDoTribunal(sigla, [...anos, Math.max(...anos) + 1]));
+  }
+  const linhasNovas = validas
+    .map((c) => ({ ...c, data_publicacao: dataPublicacao(c.data_disponibilizacao, feriados, calendarios.get(String(c.sigla_tribunal || '').toLowerCase()) || null), lida: (!!marcarAntesDe && c.data_disponibilizacao < marcarAntesDe) || INFORMATIVA.test(c.tipo_comunicacao || '') }));
   if (!linhasNovas.length) return { novas: 0, total: 0 };
   return transacao(async () => {
     const inseridas = await linhas(`
@@ -85,10 +99,12 @@ export async function consultarOab(contaId, oabId, { fetchFn, manual = false } =
   }
   return comConta(contaId, async () => {
     const g = await gravar(r.itens, { oabId: o.id, marcarAntesDe: primeira ? somarDias(hoje, -DIAS_NOVAS_NA_PRIMEIRA) : null });
+    // veio tudo: o cursor vai a hoje. Veio em parte: vai até o último dia percorrido sem buraco (r.ate), nunca para
+    // trás; sem isso a próxima consulta pedia o mesmo período (e as mesmas primeiras páginas) para sempre
     await query(`UPDATE oabs_monitoradas SET consultado_em = now(), falhas_seguidas = 0,
-        ultimo_erro = $3, ultima_data = CASE WHEN $4 THEN $2::date ELSE ultima_data END,
+        ultimo_erro = $3, ultima_data = CASE WHEN $4 THEN $2::date ELSE GREATEST(ultima_data, $6::date) END,
         proxima_consulta = now() + make_interval(hours => $5) WHERE id = $1`,
-    [o.id, hoje, r.completo ? null : 'Muitas comunicações de uma vez: parte será buscada na próxima consulta.', r.completo, HORAS_ENTRE_CONSULTAS]);
+    [o.id, hoje, r.completo ? null : 'Mais de 1.000 comunicações num único dia: parte ficou de fora. Avise a equipe do Rito.', r.completo, HORAS_ENTRE_CONSULTAS, r.ate ?? null]);
     return { ok: true, ...g, completo: r.completo };
   });
 }
@@ -110,10 +126,51 @@ export async function consultarProcessoDjen(contaId, processoId, { fetchFn } = {
   }
   return comConta(contaId, async () => {
     const g = await gravar(r.itens, { marcarAntesDe: primeira ? somarDias(hoje, -DIAS_NOVAS_NA_PRIMEIRA) : null });
-    await query(`UPDATE processos SET djen_consultado_em = now(), djen_erro = NULL, djen_ultima_data = $2,
-      djen_proxima = now() + interval '12 hours' WHERE id = $1`, [p.id, hoje]);
-    return { ok: true, ...g };
+    // veio tudo: avança a data até hoje; veio em parte: só até o último dia percorrido sem buraco (r.ate; na 1ª
+    // consulta, sem período, não há: a data fica como estava)
+    await query(`UPDATE processos SET djen_consultado_em = now(), djen_erro = $3,
+      djen_ultima_data = CASE WHEN $4 THEN $2::date ELSE GREATEST(djen_ultima_data, $5::date) END,
+      djen_proxima = now() + interval '12 hours' WHERE id = $1`, [p.id, hoje, r.completo ? null : 'Comunicações demais de uma vez: parte ficou de fora.', r.completo, r.ate ?? null]);
+    return { ok: true, ...g, completo: r.completo };
   });
+}
+
+// ---------- certidão (comprovante oficial em PDF) ----------
+// Arquiva a certidão na 1ª vez e reusa depois. Sob demanda: só baixa quando alguém de fato pede a intimação.
+// Quem chama pela rota já está dentro do comConta da requisição (uma conexão presa até responder; server.js), então
+// o download é limitado: poucas certidões baixando ao mesmo tempo, espera curta na fila do DJEN e 503 rápido.
+const MAX_CERTIDOES_JUNTAS = 3;      // 10 cliques durante a rodada do DJEN não podem prender 10 conexões do pool
+const HORAS_APOS_ERRO_DEFINITIVO = 6; // 404 do CNJ: não pergunta de novo a cada clique
+let certidoesBaixando = 0;
+export async function certidaoDaIntimacao(contaId, id, { fetchFn, esperaMaxMs } = {}) {
+  const i = await comConta(contaId, () => linha(`SELECT id, hash, numero_cnj, certidao, certidao_mime, certidao_erro,
+      certidao_erro_em > now() - make_interval(hours => $2) AS erro_recente FROM intimacoes WHERE id = $1`, [id, HORAS_APOS_ERRO_DEFINITIVO]));
+  if (!i) return { ok: false, erro: 'Intimação não encontrada.', status: 404 };
+  if (i.certidao) return { ok: true, bytes: i.certidao, mime: i.certidao_mime || 'application/pdf', numero_cnj: i.numero_cnj };
+  if (!i.hash) return { ok: false, erro: 'Esta comunicação não tem certidão no DJEN.', status: 422 };
+  if (i.erro_recente && i.certidao_erro) return { ok: false, erro: `${i.certidao_erro} (tente de novo mais tarde)`, status: 422 };
+  if (certidoesBaixando >= MAX_CERTIDOES_JUNTAS) return { ok: false, erro: 'Muitas certidões sendo baixadas agora: tente de novo em instantes.', status: 503 };
+  certidoesBaixando++;
+  let c;
+  try {
+    c = await baixarCertidao(i.hash, { fetchFn, ...(esperaMaxMs ? { esperaMaxMs } : {}) });
+  } catch (e) {
+    if (!(e instanceof ErroDjen)) throw e;
+    // erro definitivo (404, arquivo grande demais) fica com a hora: a próxima tentativa ao CNJ só depois de algumas horas
+    await comConta(contaId, () => query('UPDATE intimacoes SET certidao_erro = $2, certidao_erro_em = CASE WHEN $3 THEN now() END WHERE id = $1',
+      [id, e.message, !e.temporario])).catch(() => {});
+    return { ok: false, erro: e.message, status: e.temporario ? 503 : (e.status === 404 ? 422 : 502) };
+  } finally { certidoesBaixando--; }
+  // nunca sobrescreve (o AND certidao IS NULL deixa a 1ª que chegou arquivada; é prova)
+  const gravou = await comConta(contaId, () => query(`UPDATE intimacoes SET certidao = $2, certidao_mime = $3, certidao_sha256 = $4,
+    certidao_bytes = $5, certidao_baixada_em = now(), certidao_erro = NULL, certidao_erro_em = NULL WHERE id = $1 AND certidao IS NULL`,
+  [id, c.bytes, c.mime, c.sha256, c.tamanho]));
+  if (!gravou.rowCount) {
+    // outro clique arquivou antes: devolve a arquivada (a prova é a 1ª), não a que acabou de chegar
+    const ja = await comConta(contaId, () => linha('SELECT certidao, certidao_mime FROM intimacoes WHERE id = $1', [id]));
+    if (ja?.certidao) return { ok: true, bytes: ja.certidao, mime: ja.certidao_mime || 'application/pdf', numero_cnj: i.numero_cnj };
+  }
+  return { ok: true, bytes: c.bytes, mime: c.mime, numero_cnj: i.numero_cnj, baixada: true };
 }
 
 // ---------- segundo plano e rotina ----------
@@ -154,12 +211,19 @@ export async function rodadaDjen({ porRodada = Number(process.env.DJEN_POR_RODAD
       if (emAndamento.has(chave)) continue;
       emAndamento.add(chave);
       try {
-        if (item.tipo === 'oab') await consultarOab(item.conta, item.id, { fetchFn });
-        else if (item.tipo === 'termo') await consultarTermo(item.conta, item.id, { fetchFn });
-        else await consultarProcessoDjen(item.conta, item.id, { fetchFn });
+        const r = item.tipo === 'oab' ? await consultarOab(item.conta, item.id, { fetchFn })
+          : item.tipo === 'termo' ? await consultarTermo(item.conta, item.id, { fetchFn })
+            : await consultarProcessoDjen(item.conta, item.id, { fetchFn });
         feitas++;
+        // 429: a rodada para aqui (não insiste com os outros itens); a próxima vem no intervalo normal
+        if (r && r.ok === false && /esperar|limite/i.test(r.erro || '')) break;
       } catch (e) {
         console.error(`DJEN rotina (${chave}):`, e.message);
+        // erro inesperado: o item vai para o fim da fila (1 h), senão travava a fila de todos os escritórios
+        const tabela = { oab: 'oabs_monitoradas', termo: 'termos_monitorados' }[item.tipo];
+        await comConta(item.conta, () => (tabela
+          ? query(`UPDATE ${tabela} SET ultimo_erro = $2, proxima_consulta = now() + interval '1 hour' WHERE id = $1`, [item.id, String(e.message).slice(0, 300)])
+          : query(`UPDATE processos SET djen_erro = $2, djen_proxima = now() + interval '1 hour' WHERE id = $1`, [item.id, String(e.message).slice(0, 300)]))).catch(() => {});
       } finally { emAndamento.delete(chave); }
     }
     return { feitas, na_fila: fila.length };

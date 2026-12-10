@@ -1,19 +1,18 @@
 // Rotas do WhatsApp: conexão por QR code, conversas, simulador e resumo do processo para o cliente.
 import { linha, linhas, query } from './db.js';
 import { falha, texto, inteiro, booleano } from './http.js';
-import { ehJuridico, exigirAdvogado } from './auth.js';
+import { exigirAdvogado } from './auth.js';
 import * as wa from './whatsapp.js';
-import { receber, respostaDaEquipe, responder, conversaDoCliente } from './atendimento.js';
+import { receber, respostaDaEquipe, responder, conversaDoCliente, apresentarMensagem, ultimaMensagemVisivel } from './atendimento.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { lerIa, apresentarIa, PROVEDORES, gerarTexto, SISTEMA_RESUMO, respostaConfiavel } from './ia.js';
-import { cifrar, podeGuardarSegredos } from './segredos.js';
+import { cifrar, podeGuardarSegredos, CONTEXTO } from './segredos.js';
 import { iniciarLogin, situacaoLogin, cancelarLogin, sairDaConta, modelosDaConta, contaChatgptLigada } from './chatgpt-conta.js';
+import { statusConta as statusContaClaude, conectarConta as conectarContaClaude, sairDaContaClaude, contaClaudeLigada, MODELOS_CLAUDE_CONTA } from './claude-conta.js';
 
 const exigirDono = (u) => { if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório conecta ou desconecta o WhatsApp.'); };
 
-// a secretaria atende as conversas, mas não lê o resumo de processo que o assistente mandou
-const apresentarMensagem = (m, u) => (ehJuridico(u) || !['ia', 'modelo'].includes(m.autor) || m.direcao === 'entrada'
-  ? m : { ...m, texto: '[resumo do processo enviado ao cliente]' });
+// a secretaria atende as conversas, mas não lê o resumo de processo enviado ao cliente: apresentarMensagem (atendimento.js)
 
 export async function rotasWhatsapp(req, caminho, corpo, u, params) {
   const m = req.method;
@@ -29,7 +28,8 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
 
   // ---------- IA do assistente: Ollama, Claude API, ChatGPT API, Gemini API ou nenhuma ----------
   if (caminho === '/api/whatsapp/ia' && m === 'GET') {
-    const provedores = Object.fromEntries(Object.entries(PROVEDORES).filter(([k]) => k !== 'chatgpt_conta' || contaChatgptLigada()));
+    const provedores = Object.fromEntries(Object.entries(PROVEDORES).filter(([k]) =>
+      (k !== 'chatgpt_conta' || contaChatgptLigada()) && (k !== 'claude_conta' || contaClaudeLigada(u.conta_id))));
     return [200, { ia: apresentarIa(await lerIa()), provedores, pode_guardar_chave: podeGuardarSegredos() }];
   }
   if (caminho === '/api/whatsapp/ia' && m === 'PATCH') {
@@ -38,6 +38,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const novo = { ...salva };
     if (corpo.provedor !== undefined) {
       if (corpo.provedor === 'chatgpt_conta' && !contaChatgptLigada()) falha(403, 'O login com a conta do ChatGPT está desligado neste servidor.');
+      if (corpo.provedor === 'claude_conta' && !contaClaudeLigada(u.conta_id)) falha(403, 'O login com a conta da Claude está desligado neste servidor.');
       if (!(corpo.provedor in PROVEDORES)) falha(400, `provedor inválido (use: ${Object.keys(PROVEDORES).join(', ')}).`);
       if (corpo.provedor !== salva.provedor) { delete novo.chave_cifrada; delete novo.chave_fim; delete novo.modelo; novo.aceite_nuvem = false; }
       novo.provedor = corpo.provedor;
@@ -53,7 +54,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
       else {
         if (ch.length < 20 || ch.length > 300 || /\s/.test(ch)) falha(400, 'Chave de API com formato inválido.');
         if (!PROVEDORES[novo.provedor || 'ollama']?.chave) falha(400, 'Este provedor não usa chave de API.');
-        novo.chave_cifrada = cifrar(ch);
+        novo.chave_cifrada = cifrar(ch, CONTEXTO.iaChave(u.conta_id));
         novo.chave_fim = ch.slice(-4);
       }
     }
@@ -63,10 +64,15 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
       novo.aceite_por = novo.aceite_nuvem ? u.id : null;
     }
     await query(`INSERT INTO wa_conexoes (provedor, ia) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET ia = EXCLUDED.ia, atualizado_em = now()`, [wa.provedor(), JSON.stringify(novo)]);
+    // provedor de IA e aceite de mandar dado para a nuvem: auditoria (sem a chave)
+    const { registrarAuditoria } = await import('./auditoria.js');
+    await registrarAuditoria({ usuario: u, acao: 'whatsapp.ia', entidade: 'wa_conexao', antes: { provedor: salva.provedor ?? null, aceite_nuvem: !!salva.aceite_nuvem },
+      depois: { provedor: novo.provedor ?? null, aceite_nuvem: !!novo.aceite_nuvem, chave_trocada: novo.chave_cifrada !== salva.chave_cifrada }, req });
     return [200, { ia: apresentarIa(await lerIa()) }];
   }
   // ---------- ChatGPT com a conta (experimental): login por código de dispositivo ----------
   if (caminho === '/api/whatsapp/ia/conta' && m === 'GET') {
+    if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório vê a conta do ChatGPT ligada.');
     const cfg = await lerIa();
     return [200, { ligado: contaChatgptLigada(), login: situacaoLogin(u.conta_id), conta: cfg.conta ? { email: cfg.conta_email, plano: cfg.conta_plano } : null }];
   }
@@ -85,6 +91,23 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const cfg = await lerIa();
     if (!cfg.conta) falha(409, 'Entre com a conta do ChatGPT primeiro.');
     return [200, { modelos: await modelosDaConta(cfg) }];
+  }
+
+  // ---------- Claude com a conta (experimental): assinatura claude.ai pelo Claude Code, no servidor ----------
+  if (caminho === '/api/whatsapp/ia/conta-claude' && m === 'GET') {
+    if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório vê a conta da Claude ligada.');
+    const cfg = await lerIa();
+    return [200, { ligado: contaClaudeLigada(u.conta_id), status: await statusContaClaude(), conta: cfg.conta_claude || null, modelos: MODELOS_CLAUDE_CONTA }];
+  }
+  if (caminho === '/api/whatsapp/ia/conta-claude/entrar' && m === 'POST') {
+    exigirDono(u);
+    if (!contaClaudeLigada(u.conta_id)) falha(403, 'O login com a conta da Claude não está liberado para este escritório.');
+    return [200, { conectado: await conectarContaClaude(), ia: apresentarIa(await lerIa()) }];
+  }
+  if (caminho === '/api/whatsapp/ia/conta-claude/sair' && m === 'POST') {
+    exigirDono(u);
+    await sairDaContaClaude();
+    return [200, { ia: apresentarIa(await lerIa()) }];
   }
 
   if (caminho === '/api/whatsapp/ia/testar' && m === 'POST') {
@@ -120,11 +143,12 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     const lista = await linhas(`SELECT c.id, c.jid, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
         c.ia_pausada, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
         (SELECT texto FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultima_mensagem,
-        (SELECT autor FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultimo_autor
+        (SELECT autor FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultimo_autor,
+        (SELECT resumo_processo FROM wa_mensagens w WHERE w.conversa_id = c.id ORDER BY w.id DESC LIMIT 1) AS ultimo_resumo
       FROM wa_conversas c LEFT JOIN clientes cl ON cl.id = c.cliente_id
       WHERE ($1::boolean IS FALSE OR c.aguardando_equipe_desde IS NOT NULL)
       ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em) DESC NULLS LAST LIMIT 200`, [aguardando]);
-    return [200, { conversas: lista.map((c) => ({ ...c, ultima_mensagem: !ehJuridico(u) && ['ia', 'modelo'].includes(c.ultimo_autor) ? '[resumo do processo]' : c.ultima_mensagem })) }];
+    return [200, { conversas: lista.map((c) => ({ ...c, ultima_mensagem: ultimaMensagemVisivel(c, u) })) }];
   }
   if ((r = caminho.match(/^\/api\/whatsapp\/conversas\/(\d+)$/)) && m === 'GET') {
     const c = await linha(`SELECT c.*, cl.nome AS cliente_nome, cl.whatsapp_autorizado FROM wa_conversas c LEFT JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = $1`, [Number(r[1])]);
@@ -188,7 +212,11 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     if (!c.whatsapp_autorizado) falha(409, 'O cliente não autorizou receber mensagens pelo WhatsApp (marque no cadastro dele depois de ter o aceite).');
     const conv = await conversaDoCliente(c);
     if (!conv) falha(400, 'Telefone do cliente ausente ou inválido.');
-    const msg = await responder(u.conta_id, conv, t, { autor: 'equipe', usuarioId: u.id });
+    // conteúdo do processo: marcado para a caixa de entrada esconder de quem não lê processo (secretaria)
+    const msg = await responder(u.conta_id, conv, t, { autor: 'equipe', usuarioId: u.id, resumoProcesso: true });
+    const { registrarAuditoria } = await import('./auditoria.js');
+    await registrarAuditoria({ usuario: u, acao: 'whatsapp.avisar_cliente', entidade: 'processo', entidadeId: pid,
+      depois: { cliente_id: clienteId, mensagem_id: msg.id, erro: !!msg.erro }, req });
     if (msg.erro) falha(409, msg.erro, { mensagem: msg });
     return [201, { mensagem: msg, conversa_id: conv.id }];
   }

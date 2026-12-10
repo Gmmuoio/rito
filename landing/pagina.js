@@ -7,14 +7,51 @@
 (function () {
   const cfg = window.RITO_LANDING || null;
 
-  // Aplica dados de config.js em elementos marcados com data-cfg* (mantém fallback do HTML).
-  if (cfg) {
+  // Aplica os dados (config.js e, se houver, o que o escritório preencheu no painel) nos elementos marcados
+  // com data-cfg*. O que não vier preenchido fica como está no HTML.
+  function aplicar(dados) {
+    if (!dados) return;
     document.querySelectorAll('[data-cfg]').forEach((el) => {
-      const valor = cfg[el.dataset.cfg];
+      const valor = dados[el.dataset.cfg];
       if (typeof valor === 'string' && valor.trim()) el.textContent = valor;
     });
-    if (cfg.whatsapp) {
-      const numero = String(cfg.whatsapp).replace(/\D/g, '');
+    // título do topo: quebra de linha vira <br> e *palavra* vira o itálico cobre (sem HTML vindo de fora)
+    document.querySelectorAll('[data-cfg-titulo]').forEach((el) => {
+      const valor = dados[el.dataset.cfgTitulo];
+      if (typeof valor !== 'string' || !valor.trim()) return;
+      el.textContent = '';
+      valor.split('\n').forEach((linha, i) => {
+        if (i) el.appendChild(document.createElement('br'));
+        linha.split(/(\*[^*]+\*)/).forEach((parte) => {
+          if (/^\*[^*]+\*$/.test(parte)) { const em = document.createElement('em'); em.textContent = parte.slice(1, -1); el.appendChild(em); }
+          else if (parte) el.appendChild(document.createTextNode(parte));
+        });
+      });
+    });
+    document.querySelectorAll('[data-cfg-citacao]').forEach((el) => {
+      const valor = dados[el.dataset.cfgCitacao];
+      if (typeof valor === 'string' && valor.trim()) el.textContent = `“${valor.replace(/^["“]+|["”]+$/g, '')}”`;
+    });
+    if (Array.isArray(dados.duvidas) && dados.duvidas.length) {
+      document.querySelectorAll('[data-cfg-duvidas]').forEach((lista) => {
+        lista.textContent = '';
+        dados.duvidas.forEach((d, i) => {
+          const det = document.createElement('details');
+          det.className = 'revela visto';
+          if (i === 0) det.open = true;
+          const sum = document.createElement('summary');
+          const n = document.createElement('span');
+          n.textContent = String(i + 1).padStart(2, '0');
+          sum.append(n, document.createTextNode(d.pergunta));
+          const p = document.createElement('p');
+          p.textContent = d.resposta;
+          det.append(sum, p);
+          lista.appendChild(det);
+        });
+      });
+    }
+    if (dados.whatsapp) {
+      const numero = String(dados.whatsapp).replace(/\D/g, '');
       if (numero) {
         document.querySelectorAll('[data-cfg-wa]').forEach((el) => {
           const msg = encodeURIComponent(el.dataset.cfgWa || 'Olá, vi seu site e gostaria de conversar.');
@@ -22,16 +59,38 @@
         });
       }
     }
-    if (cfg.email) {
+    if (dados.email) {
       document.querySelectorAll('[data-cfg-mailto]').forEach((el) => {
-        el.setAttribute('href', `mailto:${cfg.email}`);
+        el.setAttribute('href', `mailto:${dados.email}`);
       });
     }
-    if (cfg.telefoneLink) {
+    if (dados.telefoneLink) {
       document.querySelectorAll('[data-cfg-tel]').forEach((el) => {
-        el.setAttribute('href', `tel:${cfg.telefoneLink}`);
+        el.setAttribute('href', `tel:${dados.telefoneLink}`);
       });
     }
+  }
+  aplicar(cfg);
+
+  // Textos e fotos preenchidos no painel (Configurações › Site): GET /api/publico/site/:conta.
+  // ?conta=ID no endereço (a landing servida junto com o painel) ou contaId + apiUrl em config.js.
+  const contaNaUrl = new URLSearchParams(location.search).get('conta');
+  const contaSite = /^\d{1,9}$/.test(String(contaNaUrl || '')) ? contaNaUrl : cfg?.contaId;
+  const baseSite = contaNaUrl ? '' : String(cfg?.apiUrl || '').replace(/\/+$/, '');
+  if (cfg && contaNaUrl) { cfg.contaId = Number(contaNaUrl); cfg.apiUrl = location.origin; }
+  if (contaSite) {
+    fetch(`${baseSite}/api/publico/site/${encodeURIComponent(String(contaSite))}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((site) => {
+        if (!site) return;
+        aplicar(site.dados);
+        Object.entries(site.fotos || {}).forEach(([slot, url]) => {
+          const endereco = `${baseSite}${url}`;
+          document.querySelectorAll(`img[data-foto="${slot}"]`).forEach((img) => { img.src = endereco; });
+          document.querySelectorAll(`source[data-foto="${slot}"]`).forEach((src) => { src.srcset = endereco; });
+        });
+      })
+      .catch(() => { /* sem API: a página fica com o conteúdo do HTML e do config.js */ });
   }
 
   // Formulário "Fale conosco" → POST /api/publico/contato/:contaId

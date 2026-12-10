@@ -3,6 +3,7 @@
 import { linha, linhas } from './db.js';
 import { classificar } from './movimentos.js';
 import { reescreverParaCliente, lerIa } from './ia.js';
+import { CONHECIMENTO } from './cerebro-conhecimento.js';
 
 const LEIGO = {
   transito: 'o processo terminou: não cabe mais recurso (trânsito em julgado)',
@@ -30,7 +31,7 @@ export async function fatosDoProcesso(processoId) {
   const eventos = [];
   for (const m of movs) {
     const { relevante, tipo } = classificar(m);
-    if (relevante) eventos.push({ data: dataLocal(m.data_hora), texto: LEIGO[tipo] || m.nome });
+    if (relevante) eventos.push({ data: dataLocal(m.data_hora), texto: LEIGO[tipo] || m.nome, tipo });
   }
   for (const i of ints) {
     const t = LEIGO_DOC[String(i.tipo_documento || '').toLowerCase()];
@@ -48,7 +49,9 @@ export function textoModelo(fatos) {
   if (fatos.sigilo) return `${cab}\nEste processo corre em segredo de justiça. Por segurança, um advogado do escritório vai falar com você.`;
   if (p.arquivado_em && !fatos.eventos.length) return `${cab}\nO escritório não acompanha mais este processo pelo sistema. Um advogado pode dar detalhes.`;
   if (!fatos.eventos.length) return `${cab}\nAinda não há novidades registradas neste processo. O escritório está acompanhando e avisa você quando houver.`;
-  return `${cab}\nÚltimas novidades:\n${fatos.eventos.map((e) => `• ${dm(e.data)}: ${e.texto}.`).join('\n')}\nO escritório está acompanhando e avisa você se precisar fazer alguma coisa.`;
+  // o que vem depois do ato mais recente (base de conhecimento do cérebro); sem ela, só a frase genérica
+  const proximo = CONHECIMENTO[fatos.eventos[0].tipo]?.cliente?.proximo;
+  return `${cab}\nÚltimas novidades:\n${fatos.eventos.map((e) => `• ${dm(e.data)}: ${e.texto}.`).join('\n')}\n${proximo ? `${proximo} ` : ''}O escritório está acompanhando e avisa você se precisar fazer alguma coisa.`;
 }
 
 export const RODAPE = 'Para falar com um advogado, responda ATENDENTE.';

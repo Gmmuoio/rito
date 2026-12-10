@@ -1,0 +1,66 @@
+/* PEÇAS — a folha A4 do editor. As medidas vêm da formatação do escritório (variáveis --f-* e --m-*, aplicadas pelo
+   componente a partir de /api/pecas/config); o padrão é o da ABNT. Fora da folha vale o tema do painel (index.css). */
+.rito-pecas {
+  --f-fonte: "Times New Roman", Times, serif; --f-tam: 12pt; --f-linha: 1.5; --f-recuo: 1.25cm;
+  --m-sup: 3cm; --m-esq: 3cm; --m-inf: 2cm; --m-dir: 2cm; --c-recuo: 4cm; --c-tam: 10pt;
+}
+.rito-pecas .mesa { background: #ebe8e1; }
+.rito-pecas .folha { margin-bottom: 0; }
+.rito-pecas .folha {
+  width: 21cm; min-height: 29.7cm; margin: 0 auto 40px; background: #fff; color: #000; outline: none;
+  box-shadow: 0 2px 14px rgb(27 26 36 / 0.12); padding: var(--m-sup) var(--m-dir) var(--m-inf) var(--m-esq);
+  font-family: var(--f-fonte); font-size: var(--f-tam); line-height: var(--f-linha); counter-reset: t1 t2 t3;
+}
+.rito-pecas .folha p { margin: 0 0 6pt; text-align: justify; text-indent: var(--f-recuo); min-height: 1em; }
+.rito-pecas .folha p.sem-recuo, .rito-pecas .folha p[data-alinhar] { text-indent: 0; }
+.rito-pecas .folha p[data-alinhar="esquerda"] { text-align: left; }
+.rito-pecas .folha p[data-alinhar="centro"] { text-align: center; }
+.rito-pecas .folha p[data-alinhar="direita"] { text-align: right; }
+.rito-pecas .folha h1, .rito-pecas .folha h2, .rito-pecas .folha h3 { font-size: var(--f-tam); font-weight: 700; margin: 18pt 0 6pt; line-height: var(--f-linha); }
+.rito-pecas .folha h1 { text-transform: uppercase; counter-increment: t1; counter-reset: t2 t3; }
+.rito-pecas .folha h2 { counter-increment: t2; counter-reset: t3; }
+.rito-pecas .folha h3 { counter-increment: t3; }
+.rito-pecas .folha.num-romanos h1::before { content: counter(t1, upper-roman) " – "; }
+.rito-pecas .folha.num-romanos h2::before { content: counter(t2) ". "; }
+.rito-pecas .folha.num-romanos h3::before { content: counter(t2) "." counter(t3) ". "; }
+.rito-pecas .folha.num-arabicos h1::before { content: counter(t1) ". "; }
+.rito-pecas .folha.num-arabicos h2::before { content: counter(t1) "." counter(t2) " "; }
+.rito-pecas .folha.num-arabicos h3::before { content: counter(t1) "." counter(t2) "." counter(t3) " "; }
+.rito-pecas .folha blockquote { margin: 6pt 0 12pt var(--c-recuo); font-size: var(--c-tam); line-height: 1; text-align: justify; }
+.rito-pecas .folha ol, .rito-pecas .folha ul { margin: 0 0 6pt; padding-left: var(--f-recuo); list-style: none; counter-reset: it; }
+.rito-pecas .folha li { text-align: justify; margin-bottom: 4pt; }
+.rito-pecas .folha ol > li { counter-increment: it; }
+.rito-pecas .folha ol > li::before { content: counter(it, lower-alpha) ") "; }
+.rito-pecas .folha ul > li::before { content: "• "; }
+.rito-pecas .folha .quebra { margin: 14pt -2cm; border-top: 2px dashed #d6d3c9; height: 0; text-align: center; user-select: none; }
+.rito-pecas .folha .quebra::after { content: "quebra de página"; position: relative; top: -9px; background: #fff; padding: 0 8px; font: 10px "Inter Tight", sans-serif; color: #888; }
+.rito-pecas .folha mark.preencher { background: #fff3c4; color: #7a4d0e; border-radius: 3px; padding: 0 1px; cursor: pointer; transition: background-color .2s; }
+.rito-pecas .folha mark.preencher:hover { background: #ffe28a; box-shadow: 0 0 0 1px #e0b84a; }
+.rito-pecas .folha mark.preencher.piscar { background: #e07a5f; color: #fff; }
+/* campo já preenchido: sublinhado pontilhado discreto (some na impressão); clique para trocar */
+.rito-pecas .folha span.preenchido { border-bottom: 1px dotted #c9a24a; cursor: pointer; transition: background-color .2s; }
+.rito-pecas .folha span.preenchido:hover { background: #fff8de; }
+.rito-pecas .folha span.preenchido.piscar { background: #e07a5f; color: #fff; }
+
+/* imagem: largura em % da linha de texto (a mesma conta do .docx), centralizada por padrão */
+.rito-pecas .folha figure.imagem { display: block; margin: 8pt auto; text-indent: 0; cursor: pointer; border-radius: 2px; }
+.rito-pecas .folha figure.imagem[data-alinhar="esquerda"] { margin-left: 0; }
+.rito-pecas .folha figure.imagem[data-alinhar="direita"] { margin-right: 0; }
+.rito-pecas .folha figure.imagem img { display: block; width: 100%; height: auto; }
+.rito-pecas .folha figure.imagem.selecionada { outline: 2px solid #e07a5f; outline-offset: 3px; }
+.rito-pecas .folha figure.imagem figcaption { margin-top: 4pt; font-size: 10pt; line-height: 1.2; text-align: center; min-height: 1em; outline: none; cursor: text; }
+.rito-pecas .folha figure.imagem figcaption:empty::before { content: attr(data-placeholder); color: #b5b0a5; }
+
+@media print {
+  .rito-pecas { position: static !important; }
+  .rito-pecas .mesa { overflow: visible !important; padding: 0 !important; }
+  body * { visibility: hidden; }
+  .rito-pecas .folha, .rito-pecas .folha * { visibility: visible; }
+  .rito-pecas .folha { position: absolute; left: 0; top: 0; width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; }
+  .rito-pecas .folha .quebra { break-after: page; border: 0; margin: 0; }
+  .rito-pecas .folha .quebra::after { content: none; }
+  .rito-pecas .folha mark.preencher { background: none; color: inherit; }
+  .rito-pecas .folha span.preenchido { border: 0; background: none; }
+  .rito-pecas .folha figure.imagem.selecionada { outline: none; }
+  .rito-pecas .folha figure.imagem figcaption:empty { display: none; }
+}

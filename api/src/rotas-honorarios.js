@@ -7,6 +7,8 @@ import { exigirFaturar } from './rotas-cobranca.js';
 import { hoje } from './datas.js';
 import { registrarAuditoria } from './auditoria.js';
 
+const MAX_TOTAIS = 20000; // linhas lidas para somar os totais (a lista devolve só a primeira página)
+
 const MODALIDADES = ['fixo', 'parcelado', 'exito'];
 const FORMAS = ['pix', 'transferencia', 'boleto', 'cartao', 'dinheiro', 'outro'];
 const SITUACOES = ['aberto', 'quitado', 'cancelado'];
@@ -65,13 +67,17 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     if (cli) { vals.push(cli); where.push(`h.cliente_id = $${vals.length}`); }
     const sit = opcao(params.get('situacao'), [...SITUACOES, 'todos'], { campo: 'situação', padrao: 'todos' });
     if (sit !== 'todos') { vals.push(sit); where.push(`h.situacao = $${vals.length}`); }
+    // Totais sobre TODAS as linhas do filtro (até MAX_TOTAIS), não só sobre a página da lista: antes o resumo era a soma
+    // das primeiras N linhas e ficava menor que o real, sem aviso, quando o escritório passava do limite.
     const rows = await linhas(
-      `${SELECT_HONORARIO} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY h.situacao = 'aberto' DESC, h.vencimento NULLS LAST, h.id DESC LIMIT 300`,
+      `${SELECT_HONORARIO} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY h.situacao = 'aberto' DESC, h.vencimento NULLS LAST, h.id DESC LIMIT ${MAX_TOTAIS + 1}`,
       vals,
     );
+    const truncado = rows.length > MAX_TOTAIS;
     const hojeIso = hoje();
-    const lista = rows.map((x) => formatarContrato(x, hojeIso));
-    const ativos = lista.filter((x) => x.situacao !== 'cancelado');
+    const todos = rows.slice(0, MAX_TOTAIS).map((x) => formatarContrato(x, hojeIso));
+    const lista = todos.slice(0, 300);
+    const ativos = todos.filter((x) => x.situacao !== 'cancelado');
     const combinado_centavos = ativos.reduce((s, x) => s + x.valor_total_centavos, 0);
     const recebido_centavos = ativos.reduce((s, x) => s + x.recebido_centavos, 0);
     const em_aberto_centavos = ativos.reduce((s, x) => s + x.em_aberto_centavos, 0);
@@ -79,7 +85,7 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     const percentual_recebido = combinado_centavos > 0 ? Math.min(100, Math.round((recebido_centavos / combinado_centavos) * 100)) : 0;
     return [200, {
       honorarios: lista,
-      resumo: { combinado_centavos, recebido_centavos, em_aberto_centavos, atrasado_centavos, percentual_recebido },
+      resumo: { combinado_centavos, recebido_centavos, em_aberto_centavos, atrasado_centavos, percentual_recebido, contratos: todos.length, truncado },
     }];
   }
 
@@ -91,7 +97,12 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     if (processoId && !(await linha('SELECT 1 FROM processos WHERE id = $1', [processoId]))) falha(400, 'Processo não encontrado.');
     const descricao = texto(corpo.descricao, { campo: 'a descrição', max: 250, obrigatorio: true });
     const modalidade = opcao(corpo.modalidade, MODALIDADES, { campo: 'modalidade', padrao: 'fixo' });
-    const valorCentavos = inteiro(corpo.valor_total_centavos, { campo: 'o valor combinado', min: 0, max: 1000000000, obrigatorio: true });
+    const valorCentavos = inteiro(corpo.valor_total_centavos, {
+      campo: 'o valor combinado',
+      min: modalidade === 'exito' ? 0 : 1,
+      max: 1000000000,
+      obrigatorio: true,
+    });
     const parcelas = inteiro(corpo.parcelas, { campo: 'parcelas', min: 1, max: 120 }) || 1;
     const percentualExito = numeroDecimal(corpo.percentual_exito, { campo: 'percentual de êxito', min: 0, max: 100 });
     const vencimento = data(corpo.vencimento, { campo: 'vencimento' });
@@ -163,15 +174,20 @@ export async function rotasHonorarios(req, caminho, corpo, u, params) {
     const observacoes = texto(corpo.observacoes, { campo: 'observações', max: 500 });
     const pg = await transacao(async () => {
       // trava o contrato: um cancelamento (ex.: de fatura) ao mesmo tempo não deixa pagamento em contrato cancelado
-      const atual = await linha('SELECT situacao FROM honorarios WHERE id = $1 FOR UPDATE', [id]);
+      const atual = await linha('SELECT situacao, valor_total_centavos FROM honorarios WHERE id = $1 FOR UPDATE', [id]);
       if (atual.situacao === 'cancelado') falha(400, 'Não dá para lançar pagamento em contrato cancelado.');
+      const somaAntes = Number((await linha('SELECT COALESCE(sum(valor_centavos), 0)::bigint AS s FROM honorarios_pagamentos WHERE honorario_id = $1', [id])).s);
+      const valorTotal = Number(atual.valor_total_centavos);
+      if (valorTotal > 0 && somaAntes + valorCentavos > valorTotal) {
+        falha(400, 'O valor pago excede o saldo em aberto do contrato.');
+      }
       const novo = await linha(
         `INSERT INTO honorarios_pagamentos (honorario_id, valor_centavos, data_pagamento, forma, observacoes, criado_por)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
         [id, valorCentavos, dataPg, forma, observacoes, u.id],
       );
-      const soma = Number((await linha('SELECT COALESCE(sum(valor_centavos), 0)::bigint AS s FROM honorarios_pagamentos WHERE honorario_id = $1', [id])).s);
-      if (h.valor_total_centavos > 0 && soma >= Number(h.valor_total_centavos)) {
+      const soma = somaAntes + valorCentavos;
+      if (valorTotal > 0 && soma >= valorTotal) {
         await query(`UPDATE honorarios SET situacao = 'quitado', atualizado_em = now() WHERE id = $1`, [id]);
       }
       return novo;

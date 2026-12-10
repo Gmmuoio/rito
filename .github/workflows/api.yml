@@ -1,0 +1,47 @@
+# API do Rito: testes, dependências e segredos conferidos em cada PR (e em cada envio para a main), para a revisão
+# não depender de alguém rodar tudo na mão. Só lê o repositório; não usa segredo nenhum.
+name: API
+
+on:
+  pull_request:
+    paths: ['api/**', '.github/workflows/api.yml']
+  push:
+    branches: [main]
+    paths: ['api/**', '.github/workflows/api.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Instalar (exatamente o package-lock)
+        run: npm ci --ignore-scripts
+      - name: Sintaxe de todos os arquivos
+        run: for f in server.js src/*.js scripts/*.js testes/*.js; do node --check "$f"; done
+      - name: Testes (PostgreSQL em memória com RLS, serviços externos simulados)
+        run: npm test
+      - name: Dependências de produção sem vulnerabilidade alta
+        run: npm audit --omit=dev --audit-level=high
+      - name: Nada de segredo ou dado real no repositório
+        working-directory: .
+        run: |
+          if git ls-files | grep -E '(^|/)\.env$|\.pem$|(^|/)[^/]*\.key$'; then echo "::error::Arquivo de segredo no repositório"; exit 1; fi
+          if git grep -nE 'sk-ant-api[0-9A-Za-z_-]{20,}|sk-proj-[0-9A-Za-z_-]{20,}|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|-----BEGIN [A-Z ]*PRIVATE KEY-----' -- api; then echo "::error::Chave ou segredo no código"; exit 1; fi

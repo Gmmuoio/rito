@@ -2,9 +2,12 @@
 // Toda rota roda dentro da conta do escritório (RLS). Prazos são conteúdo jurídico: a secretaria não mexe neles.
 import { linha, linhas, query, transacao, comConta, banco } from './db.js';
 import { falha, texto, inteiro, opcao, data, booleano } from './http.js';
-import { ehJuridico, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe } from './auth.js';
+import { ehJuridico, ehAdvogado, exigirJuridico, exigirAdvogado, exigirMembro, excedeu, ipDe } from './auth.js';
 import { calcularVencimento, motivoNaoUtil, somarDias, hoje } from './datas.js';
+import { calendarioDoTribunal, anosDoPrazo, avisosDoCalendario } from './calendarios.js';
 import { lerAjustes } from './ajustes.js';
+import { equipeDoPedido } from './rotas-equipes.js';
+import { exigirFaturar } from './rotas-cobranca.js';
 
 // ---------- CPF / CNPJ ----------
 function cpfValido(c) {
@@ -13,14 +16,18 @@ function cpfValido(c) {
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 function cnpjValido(c) {
-  if (!/^\d{14}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
-  const dv = (n) => { const pesos = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const s = pesos.reduce((a, p, i) => a + p * Number(c[i]), 0); const r = s % 11; return r < 2 ? 0 : 11 - r; };
+  if (!/^[A-Z0-9]{12}\d{2}$/.test(c) || /^([A-Z0-9])\1+$/.test(c)) return false;
+  const dv = (n) => {
+    const pesos = n === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+    const s = pesos.reduce((a, p, i) => a + p * (c.charCodeAt(i) - 48), 0);
+    const r = s % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
   return dv(12) === Number(c[12]) && dv(13) === Number(c[13]);
 }
 function documento(v, tipo) {
   if (v === undefined || v === null || v === '') return null;
-  const d = String(v).replace(/\D/g, '');
+  const d = tipo === 'PJ' ? String(v).toUpperCase().replace(/[^A-Z0-9]/g, '') : String(v).replace(/\D/g, '');
   if (tipo === 'PJ' ? !cnpjValido(d) : !cpfValido(d)) falha(400, tipo === 'PJ' ? 'CNPJ inválido.' : 'CPF inválido.');
   return d;
 }
@@ -75,13 +82,43 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
       : 'ativo';
     if (busca) {
       const dig = busca.replace(/\D/g, '');
-      vals.push(`%${escLike(busca)}%`);
-      where += ` AND (nome ILIKE $1 OR email ILIKE $1${dig.length >= 3 ? ` OR cpf_cnpj LIKE $2 OR regexp_replace(coalesce(telefone, ''), '\\D', '', 'g') LIKE $2` : ''})`;
-      if (dig.length >= 3) vals.push(`%${dig}%`);
+      const doc = busca.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const iBusca = vals.push(`%${escLike(busca)}%`);
+      const conds = [`nome ILIKE $${iBusca}`, `email ILIKE $${iBusca}`];
+      // só procura no documento se o termo tem algum algarismo: "ana" não deve trazer empresa cujo CNPJ contém "ANA"
+      if (doc.length >= 3 && dig.length) {
+        const iDoc = vals.push(`%${doc}%`);
+        conds.push(`cpf_cnpj LIKE $${iDoc}`);
+      }
+      if (dig.length >= 3) {
+        const iDig = vals.push(`%${dig}%`);
+        conds.push(`regexp_replace(coalesce(telefone, ''), '\\D', '', 'g') LIKE $${iDig}`);
+      }
+      where += ` AND (${conds.join(' OR ')})`;
     }
     const limite = inteiro(params.get('limite'), { campo: 'limite', max: 500 }) || 100;
-    return [200, { clientes: await linhas(`SELECT id, nome, tipo_pessoa, cpf_cnpj, telefone, email, responsavel_id, ativo
-      FROM clientes WHERE ${where} ORDER BY lower(nome) LIMIT ${limite}`, vals) }];
+    // números de cada cliente para a lista (processos/prazos só p/ jurídico; valores só p/ quem fatura)
+    const jur = ehJuridico(u);
+    const fin = await exigirFaturar(u).then(() => true, () => false);
+    const hojeSql = hoje();
+    // a data de hoje só entra na consulta de quem é do jurídico (prazos atrasados): sem ela, parâmetro sobrando quebra
+    const iHoje = jur ? vals.push(hojeSql) : 0;
+    const lista = await linhas(`SELECT c.id, c.nome, c.tipo_pessoa, c.cpf_cnpj, c.telefone, c.email, c.responsavel_id, c.ativo, c.criado_em,
+        r.nome AS responsavel_nome
+        ${jur ? `,
+        (SELECT count(*) FROM processo_clientes pc JOIN processos p ON p.id = pc.processo_id
+          WHERE pc.cliente_id = c.id AND p.arquivado_em IS NULL)::int AS processos_ativos,
+        (SELECT count(*) FROM prazos z WHERE z.situacao = 'aberto' AND (z.cliente_id = c.id
+          OR z.processo_id IN (SELECT pc.processo_id FROM processo_clientes pc WHERE pc.cliente_id = c.id)))::int AS prazos_abertos,
+        (SELECT count(*) FROM prazos z WHERE z.situacao = 'aberto' AND z.vencimento < $${iHoje}::date AND (z.cliente_id = c.id
+          OR z.processo_id IN (SELECT pc.processo_id FROM processo_clientes pc WHERE pc.cliente_id = c.id)))::int AS prazos_atrasados` : ''}
+        ${fin ? `,
+        (SELECT COALESCE(sum(GREATEST(0, h.valor_total_centavos - COALESCE((SELECT sum(pg.valor_centavos) FROM honorarios_pagamentos pg WHERE pg.honorario_id = h.id), 0))), 0)
+          FROM honorarios h WHERE h.cliente_id = c.id AND h.situacao = 'aberto')::bigint AS a_receber_centavos` : ''}
+      FROM clientes c LEFT JOIN usuarios r ON r.id = c.responsavel_id
+      WHERE ${where.replace(/\b(ativo|nome|email|cpf_cnpj|telefone)\b/g, 'c.$1')} ORDER BY lower(c.nome) LIMIT ${limite}`, vals);
+    for (const c of lista) if (c.a_receber_centavos != null) c.a_receber_centavos = Number(c.a_receber_centavos);
+    return [200, { clientes: lista }];
   }
   if (caminho === '/api/clientes' && m === 'POST') {
     const c = await corpoCliente(corpo, u);
@@ -105,6 +142,14 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     }
     if (m === 'PATCH') {
       const c = await corpoCliente({ ...corpo, tipo_atual: corpo.tipo_pessoa || atual.tipo_pessoa }, u, true);
+      // Telefone trocado por quem não é advogado (secretaria, estagiário) derruba a autorização do WhatsApp: sem isso,
+      // pôr o próprio número num cliente autorizado fazia a IA mandar o andamento dos processos para quem trocou.
+      // O advogado responde pela troca e mantém (ou ajusta) a autorização.
+      const digitos = (t) => String(t || '').replace(/\D/g, '');
+      if (c.telefone !== undefined && digitos(c.telefone) !== digitos(atual.telefone) && atual.whatsapp_autorizado && !ehAdvogado(u)) {
+        c.whatsapp_autorizado = false;
+        c.whatsapp_autorizado_em = null;
+      }
       try {
         const [sql, vals] = montarUpdate('clientes', id, c, 'atualizado_em = now()');
         return [200, { cliente: await linha(sql, vals) }];
@@ -118,15 +163,22 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const dias = inteiro(corpo.dias, { campo: 'dias', max: 3650, obrigatorio: true });
     const uteis = booleano(corpo.dias_uteis, true);
     const { feriados } = await lerAjustes();
-    const vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados });
+    // tribunal (índice do DataJud, ex.: tjes) ou processo_id: usa o calendário forense oficial do tribunal, se houver
+    let tribunal = texto(corpo.tribunal, { campo: 'tribunal', max: 12 })?.toLowerCase() || null;
+    const processoId = inteiro(corpo.processo_id, { campo: 'processo' });
+    if (!tribunal && processoId) tribunal = (await linha('SELECT tribunal FROM processos WHERE id = $1', [processoId]))?.tribunal || null;
+    const calendario = tribunal ? await calendarioDoTribunal(tribunal, anosDoPrazo(inicio, dias)) : null;
+    const vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados, calendario });
     // dias que não contaram, com o motivo (para o advogado conferir)
     const extras = new Set(feriados);
     const pulados = [];
     for (let d = somarDias(inicio, 1); d <= vencimento && pulados.length < 120; d = somarDias(d, 1)) {
-      const mot = motivoNaoUtil(d, extras);
+      const mot = motivoNaoUtil(d, extras, calendario);
       if (mot && !['sábado', 'domingo'].includes(mot)) pulados.push({ data: d, motivo: mot });
     }
-    return [200, { inicio, dias, dias_uteis: uteis, vencimento, nao_contados: pulados,
+    return [200, { inicio, dias, dias_uteis: uteis, vencimento, nao_contados: pulados, tribunal,
+      calendario: calendario ? { fonte: calendario.fonte_url, fontes: calendario.fontes, conferido_em: calendario.conferido_em } : null,
+      avisos: avisosDoCalendario(calendario, tribunal, inicio, vencimento),
       observacao: 'Vencimento estimado: feriados locais e suspensões de expediente do tribunal podem mudar a data. Confira no tribunal.' }];
   }
 
@@ -138,6 +190,8 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     if (situacao !== 'todos') { vals.push(situacao); f.push(`z.situacao = $${vals.length}`); }
     const proc = inteiro(params.get('processo'), { campo: 'processo' });
     if (proc) { vals.push(proc); f.push(`z.processo_id = $${vals.length}`); }
+    const equipe = equipeDoPedido(req); // equipe escolhida no painel (X-Rito-Equipe)
+    if (equipe) { vals.push(equipe); f.push(`EXISTS (SELECT 1 FROM processos pe WHERE pe.id = z.processo_id AND pe.setor_id = $${vals.length})`); }
     const cli = inteiro(params.get('cliente'), { campo: 'cliente' });
     if (cli) {
       vals.push(cli);
@@ -146,10 +200,15 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     if (params.get('responsavel') === 'eu') { vals.push(u.id); f.push(`z.responsavel_id = $${vals.length}`); }
     const ate = data(params.get('ate'), { campo: 'até' });
     if (ate) { vals.push(ate); f.push(`z.vencimento <= $${vals.length}`); }
+    // o corte (LIMIT) vem depois de priorizar: abertos, e entre eles os da última semana em diante. Antes, ordenado só
+    // por vencimento, 500 prazos antigos enchiam a lista e os desta semana sumiam do painel sem aviso.
+    vals.push(hoje(new Date(), (await lerAjustes()).fuso));
+    const iHoje = vals.length;
     return [200, { prazos: await linhas(`SELECT z.*, p.numero_cnj, c.nome AS cliente_nome, r.nome AS responsavel_nome
       FROM prazos z LEFT JOIN processos p ON p.id = z.processo_id LEFT JOIN clientes c ON c.id = z.cliente_id
       LEFT JOIN usuarios r ON r.id = z.responsavel_id
-      ${f.length ? `WHERE ${f.join(' AND ')}` : ''} ORDER BY z.vencimento LIMIT 500`, vals) }];
+      ${f.length ? `WHERE ${f.join(' AND ')}` : ''}
+      ORDER BY z.situacao = 'aberto' DESC, z.vencimento >= $${iHoje}::date - 7 DESC, z.vencimento LIMIT 500`, vals) }];
   }
 
   if (caminho === '/api/prazos' && m === 'POST') {
@@ -165,7 +224,9 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
     const uteis = booleano(corpo.dias_uteis, true);
     if (!vencimento) {
       if (!inicio || !dias) falha(400, 'Informe o vencimento, ou o início e a quantidade de dias.');
-      vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados: (await lerAjustes()).feriados });
+      const trib = processoId ? (await linha('SELECT tribunal FROM processos WHERE id = $1', [processoId]))?.tribunal : null;
+      const calendario = trib ? await calendarioDoTribunal(trib, anosDoPrazo(inicio, dias)) : null;
+      vencimento = calcularVencimento(inicio, dias, { diasUteis: uteis, feriados: (await lerAjustes()).feriados, calendario });
     }
     const responsavel = await exigirMembro(inteiro(corpo.responsavel_id, { campo: 'responsável' }) ?? u.id, u.conta_id);
     const prazo = await linha(`INSERT INTO prazos (processo_id, cliente_id, descricao, inicio, dias, dias_uteis, vencimento, responsavel_id, criado_por)
@@ -368,7 +429,8 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
 }
 
 // ---------- formulário de contato da landing do escritório (sem login) ----------
-// POST /api/publico/contato/:contaId  { nome, telefone, email, mensagem, site }  ("site" é armadilha para robôs: fica vazio)
+// POST /api/publico/contato/:contaId  { nome, telefone, email, mensagem, consentimento: true, politica_versao?, site }
+// ("site" é armadilha para robôs: fica vazio). Sem consentimento não grava; o aceite fica no lead com data e versão da política.
 export async function rotaContatoPublico(req, caminho, corpo) {
   const r = caminho.match(/^\/api\/publico\/contato\/(\d+)$/);
   if (!r || req.method !== 'POST') return null;
@@ -377,6 +439,8 @@ export async function rotaContatoPublico(req, caminho, corpo) {
   const conta = (await banco().query('SELECT id FROM contas WHERE id = $1 AND ativo', [contaId])).rows[0];
   if (!conta) falha(404, 'Escritório não encontrado.');
   if (corpo.site) return [200, { ok: true }]; // robô: finge que deu certo
+  if (corpo.consentimento !== true) falha(400, 'Confirme o consentimento com a Política de Privacidade para enviar.');
+  const politica = texto(corpo.politica_versao, { campo: 'a versão da política', max: 20 });
   const l = {
     nome: texto(corpo.nome, { campo: 'seu nome', max: 120, obrigatorio: true }),
     telefone: texto(corpo.telefone, { campo: 'o telefone', max: 30 }),
@@ -384,9 +448,8 @@ export async function rotaContatoPublico(req, caminho, corpo) {
     mensagem: texto(corpo.mensagem, { campo: 'a mensagem', max: 2000, obrigatorio: true }),
   };
   if (!l.telefone && !l.email) falha(400, 'Informe um telefone ou e-mail para o escritório responder.');
-  await comConta(contaId, () => query(`INSERT INTO leads (nome, telefone, email, mensagem, origem) VALUES ($1, $2, $3, $4, 'site')`,
-    [l.nome, l.telefone, l.email, l.mensagem]));
+  await comConta(contaId, () => query(`INSERT INTO leads (nome, telefone, email, mensagem, origem, consentiu_em, politica_versao)
+    VALUES ($1, $2, $3, $4, 'site', now(), $5)`, [l.nome, l.telefone, l.email, l.mensagem, politica]));
   return [201, { ok: true, mensagem: 'Mensagem enviada. O escritório vai responder pelo contato informado.' }];
 }
 
-export { hoje };

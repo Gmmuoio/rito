@@ -1,0 +1,39 @@
+# Painel do Rito: tipos (tsc) e build conferidos em cada PR e em cada envio para a main. Só lê o repositório.
+name: Painel
+
+on:
+  pull_request:
+    paths: ['painel/**', '.github/workflows/painel.yml']
+  push:
+    branches: [main]
+    paths: ['painel/**', '.github/workflows/painel.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: painel-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: painel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: painel/package-lock.json
+      - name: Instalar (exatamente o package-lock)
+        run: npm ci --ignore-scripts
+      - name: Tipos e build (o build já roda tsc --noEmit)
+        run: npm run build
+      - name: Dependências sem vulnerabilidade alta
+        run: npm audit --audit-level=high

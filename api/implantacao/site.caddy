@@ -1,0 +1,19 @@
+# Site do Rito no Caddy (HTTPS automático). Troque o domínio e a porta.
+rito.exemplo.com.br {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+		-Via
+	}
+	request_body {
+		max_size 9MB
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		header_down -Via
+	}
+}

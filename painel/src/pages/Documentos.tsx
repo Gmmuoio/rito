@@ -4,10 +4,11 @@ import {
   Check,
   Copy,
   Download,
+  Eye,
+  FileText,
   FileCheck2,
   FilePlus2,
   GitBranchPlus,
-  Lock,
   MessageSquareText,
   Plus,
   Upload,
@@ -26,6 +27,8 @@ import {
 } from '../lib/api';
 import { formatarDataCurta } from '../lib/format';
 
+import { Avatar, Botao, Busca, Chips, Grupo, Pilula, Tabela, Vazio, type Coluna } from '../ui/kit';
+import { VerDocumento } from '../components/VerDocumento';
 function lerArquivoBase64(file: File): Promise<string> {
   return new Promise((ok, erro) => {
     const reader = new FileReader();
@@ -43,6 +46,8 @@ function formatarTamanho(bytes: number): string {
 
 export function PaginaDocumentos() {
   const [aba, setAba] = useState<'cofre' | 'pendentes'>('cofre');
+  const [busca, setBusca] = useState('');
+  const [vendo, setVendo] = useState<DocumentoArquivo | null>(null);
   const [arquivos, setArquivos] = useState<DocumentoArquivo[]>([]);
   const [docs, setDocs] = useState<DocumentoPendente[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -61,6 +66,7 @@ export function PaginaDocumentos() {
   const [processoArq, setProcessoArq] = useState('');
   const [assinadoArq, setAssinadoArq] = useState(true);
   const [fileSel, setFileSel] = useState<File | null>(null);
+  const [erroModal, setErroModal] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   // Modal solicitar pendente
@@ -106,8 +112,12 @@ export function PaginaDocumentos() {
 
   async function enviarArquivo(e: FormEvent) {
     e.preventDefault();
-    if (!fileSel || !tituloArq.trim()) return;
+    if (!fileSel || !tituloArq.trim()) {
+      setErroModal('Informe o título e selecione um arquivo.');
+      return;
+    }
     setSalvando(true);
+    setErroModal(null);
     setErro(null);
     try {
       const b64 = await lerArquivoBase64(fileSel);
@@ -127,7 +137,7 @@ export function PaginaDocumentos() {
       setAviso(paiAdendo ? 'Adendo imutável anexado ao documento original.' : 'Documento salvo no cofre privado.');
       await carregar();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao enviar arquivo.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao enviar arquivo.');
     } finally {
       setSalvando(false);
     }
@@ -135,8 +145,13 @@ export function PaginaDocumentos() {
 
   async function solicitarDocumento(e: FormEvent) {
     e.preventDefault();
-    if (!clienteId || !descricao.trim()) return;
+    if (!clienteId || !descricao.trim()) {
+      setErroModal('Selecione o cliente e descreva o documento.');
+      return;
+    }
     setSalvando(true);
+    setErroModal(null);
+    setErro(null);
     try {
       await documentosApi.criarPendente({
         cliente_id: Number(clienteId),
@@ -148,7 +163,7 @@ export function PaginaDocumentos() {
       setAte('');
       await carregar();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao solicitar documento.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao solicitar documento.');
     } finally {
       setSalvando(false);
     }
@@ -174,275 +189,107 @@ export function PaginaDocumentos() {
     }
   }
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#1c2026]">Documentos</h1>
-          <p className="text-xs text-neutral-500 mt-0.5">
-            Cofre privado com adendos imutáveis (download autenticado via RLS) e controle de pendências do cliente
-          </p>
-        </div>
+  const termo = busca.trim().toLowerCase();
+  const casa = (...v: Array<string | null | undefined>) => !termo || v.some((x) => (x || '').toLowerCase().includes(termo));
+  const linhasArq = agrupados.filter(({ orig, adendos }) => casa(orig.titulo, orig.cliente_nome, orig.numero_cnj, orig.nome_arquivo, ...adendos.map((d) => d.titulo)));
+  const linhasPed = docs.filter((d) => casa(d.descricao, d.cliente_nome));
 
-        <div className="flex items-center gap-2.5">
-          <div className="inline-flex rounded-full bg-white border border-black/[0.07] p-1 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setAba('cofre')}
-              className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
-                aba === 'cofre' ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
-              }`}
-            >
-              Cofre & Adendos ({arquivos.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setAba('pendentes')}
-              className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
-                aba === 'pendentes' ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
-              }`}
-            >
-              Solicitações ({docs.length})
-            </button>
-          </div>
+  const abrirUpload = (pai: DocumentoArquivo | null) => {
+    setErroModal(null); setPaiAdendo(pai); setTituloArq(pai ? `Adendo — ${pai.titulo}` : ''); setFileSel(null); setModalUpload(true);
+  };
 
-          {aba === 'cofre' ? (
-            <button
-              type="button"
-              onClick={() => {
-                setPaiAdendo(null);
-                setModalUpload(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Subir documento
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setModalNovo(true)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Solicitar ao cliente
-            </button>
-          )}
-        </div>
+  const colArq: Coluna<(typeof agrupados)[number]>[] = [
+    { id: 'doc', titulo: 'Documento', ordem: (l) => l.orig.titulo.toLowerCase(), celula: ({ orig, adendos }) => (
+      <button type="button" className="k-doc" onClick={() => setVendo(orig)}>
+        <span className="k-doc-icone" data-tipo={orig.mime === 'application/pdf' ? 'pdf' : orig.mime.startsWith('image/') ? 'img' : 'outro'}>
+          {orig.mime === 'application/pdf' ? 'PDF' : orig.mime.startsWith('image/') ? 'IMG' : (orig.nome_arquivo.split('.').pop() || 'ARQ').slice(0, 4).toUpperCase()}
+        </span>
+        <span className="min-w-0">
+          <b className="truncate block">{orig.titulo}</b>
+          <small className="truncate block">{orig.assinado ? 'Assinado · ' : ''}{orig.nome_arquivo} · {formatarTamanho(orig.tamanho_bytes)}{adendos.length ? ` · ${adendos.length} adendo${adendos.length > 1 ? 's' : ''}` : ''}</small>
+        </span>
+      </button>
+    ) },
+    { id: 'cli', titulo: 'Cliente e processo', ordem: (l) => (l.orig.cliente_nome || '').toLowerCase(), celula: ({ orig }) => (
+      <span className="k-celula-nome">
+        <Avatar nome={orig.cliente_nome || '?'} tamanho={26} />
+        <span className="min-w-0"><span className="truncate block max-w-[220px]">{orig.cliente_nome || 'Sem cliente'}</span><small className="k-mono k-suave block">{orig.numero_cnj || 'sem processo'}</small></span>
+      </span>
+    ) },
+    { id: 'data', titulo: 'Data', classe: 'k-num', ordem: (l) => l.orig.criado_em, celula: ({ orig }) => <span className="k-suave">{formatarDataCurta(orig.criado_em)}</span> },
+    { id: 'acao', titulo: '', classe: 'k-acao', celula: ({ orig }) => (
+      <div className="flex gap-1.5 justify-end">
+        <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => setVendo(orig)}><Eye className="w-3.5 h-3.5" /> Ver</button>
+        <button type="button" className="sl-icone-btn k-icone-borda" title="Anexar adendo" aria-label="Anexar adendo" onClick={() => abrirUpload(orig)}><GitBranchPlus className="w-3.5 h-3.5" /></button>
+        <a className="sl-icone-btn k-icone-borda" title="Baixar" aria-label="Baixar" href={arquivosApi.urlDownload(orig.id)}><Download className="w-3.5 h-3.5" /></a>
       </div>
+    ) },
+  ];
 
+  const colPed: Coluna<DocumentoPendente>[] = [
+    { id: 'desc', titulo: 'O que foi pedido', ordem: (d) => d.descricao.toLowerCase(), celula: (d) => <b className="font-medium">{d.descricao}</b> },
+    { id: 'cli', titulo: 'Cliente', ordem: (d) => (d.cliente_nome || '').toLowerCase(), celula: (d) => d.cliente_nome
+      ? <span className="k-celula-nome"><Avatar nome={d.cliente_nome} tamanho={26} /><span className="truncate max-w-[180px]">{d.cliente_nome}</span></span>
+      : <span className="k-suave">—</span> },
+    { id: 'ate', titulo: 'Entregar até', classe: 'k-num', ordem: (d) => d.ate || '9999', celula: (d) => <span className="k-suave">{d.ate ? formatarDataCurta(d.ate) : '—'}</span> },
+    { id: 'sit', titulo: 'Situação', celula: (d) => d.situacao === 'pendente' ? <Pilula tom="alerta">Esperando</Pilula> : <Pilula tom="ok">Recebido</Pilula> },
+    { id: 'acao', titulo: '', classe: 'k-acao', celula: (d) => d.situacao === 'pendente' ? (
+      <div className="flex gap-1.5 justify-end">
+        <button type="button" className="sl-icone-btn k-icone-borda" title="Gerar mensagem de cobrança" aria-label="Cobrar" onClick={() => void gerarCobranca(d.id)}><MessageSquareText className="w-3.5 h-3.5" /></button>
+        <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => void marcarRecebido(d.id)}><Check className="w-3.5 h-3.5" /> Recebido</button>
+      </div>
+    ) : null },
+  ];
+
+  return (
+    <div className="space-y-4">
       {aviso && (
-        <div className="flex items-center justify-between rounded-2xl bg-[#dff2ea] border border-[#bde3d3] px-4 py-3 text-xs font-medium text-[#174f3d]">
+        <div className="k-aviso-linha flex items-center justify-between rounded-2xl">
           <span>{aviso}</span>
-          <button type="button" onClick={() => setAviso(null)} className="cursor-pointer">
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <button type="button" onClick={() => setAviso(null)} className="cursor-pointer" aria-label="Fechar"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
-
-      {erro && (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      )}
-
+      {erro && <div className="k-aviso" data-tom="urgente"><AlertTriangle className="w-4 h-4 mt-0.5" />{erro}</div>}
       {mensagemCobranca && (
-        <div className="card-superficie rounded-[24px] p-5 border-[#e07a5f]/40 bg-[#f8eadc]/35 space-y-2.5">
+        <div className="rounded-[24px] p-5 bg-[var(--sl-interno)] space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#9a4a33]">Mensagem pronta para enviar ao cliente</span>
+            <span className="text-[13px] font-medium">Mensagem pronta para enviar ao cliente</span>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(mensagemCobranca);
-                  setCopiado(true);
-                }}
-                className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] text-white px-3 py-1 text-xs font-medium cursor-pointer"
-              >
-                <Copy className="w-3 h-3" />
-                {copiado ? 'Copiado!' : 'Copiar'}
+              <button type="button" className="sl-btn-escuro sl-btn-mini" onClick={() => { void navigator.clipboard.writeText(mensagemCobranca); setCopiado(true); }}>
+                <Copy className="w-3 h-3" /> {copiado ? 'Copiado!' : 'Copiar'}
               </button>
-              <button type="button" onClick={() => setMensagemCobranca(null)} className="cursor-pointer">
-                <X className="w-4 h-4 text-neutral-500" />
-              </button>
+              <button type="button" onClick={() => setMensagemCobranca(null)} className="sl-icone-btn" aria-label="Fechar"><X className="w-4 h-4" /></button>
             </div>
           </div>
-          <pre className="whitespace-pre-wrap font-sans text-xs text-[#1c2026] bg-white/80 rounded-2xl p-3.5 border border-black/[0.06]">
-            {mensagemCobranca}
-          </pre>
+          <pre className="whitespace-pre-wrap font-sans text-[13px] bg-[var(--k-campo)] rounded-2xl p-3.5">{mensagemCobranca}</pre>
         </div>
       )}
-
-      {aba === 'cofre' ? (
-        <section className="card-superficie rounded-[26px] p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1c2026]">
-              <Lock className="w-4 h-4 text-[#e07a5f]" />
-              Arquivos privados do escritório
-            </span>
-            <span className="text-xs text-neutral-400">
-              Documento assinado nunca é sobrescrito — correções entram como adendo ligado ao original
-            </span>
+      <Grupo pasta icone={FileText} titulo="Arquivos e pedidos"
+        meio={<Busca valor={busca} onChange={setBusca} placeholder={aba === 'cofre' ? 'Título, cliente, processo ou arquivo' : 'Pedido ou cliente'} />}
+        extra={<>
+          <div className="k-abas">
+            <button type="button" data-ativo={aba === 'cofre'} onClick={() => setAba('cofre')}>Arquivos <span className="k-abas-n">{agrupados.length}</span></button>
+            <button type="button" data-ativo={aba === 'pendentes'} onClick={() => setAba('pendentes')}>Pedidos ao cliente <span className="k-abas-n">{docs.length}</span></button>
           </div>
-
-          {agrupados.length === 0 ? (
-            <div className="py-14 text-center">
-              <FilePlus2 className="w-8 h-8 mx-auto text-[#e07a5f] mb-2" />
-              <p className="text-sm font-semibold text-[#1c2026]">Nenhum arquivo no cofre ainda</p>
-              <p className="text-xs text-neutral-500 mt-1">
-                Suba contratos, procurações ou comprovantes (PDF, PNG, JPG, DOCX ou TXT — até 5 MB).
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {agrupados.map(({ orig, adendos }) => (
-                <div key={orig.id} className="rounded-2xl bg-[#faf9f7] border border-black/[0.06] p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-[#1c2026]">{orig.titulo}</span>
-                        {orig.assinado && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#dff2ea] text-[#1e6a52] px-2 py-0.5 text-[10px] font-semibold">
-                            <Lock className="w-2.5 h-2.5" /> Assinado · imutável
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-neutral-500 mt-0.5">
-                        {[orig.cliente_nome, orig.numero_cnj, orig.nome_arquivo, formatarTamanho(orig.tamanho_bytes)]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPaiAdendo(orig);
-                          setTituloArq(`Adendo — ${orig.titulo}`);
-                          setModalUpload(true);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white hover:border-[#e07a5f] px-3 py-1.5 text-xs font-medium text-[#1c2026] transition cursor-pointer"
-                      >
-                        <GitBranchPlus className="w-3.5 h-3.5" />
-                        Anexar adendo
-                      </button>
-                      <a
-                        href={arquivosApi.urlDownload(orig.id)}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] hover:bg-[#e07a5f] text-white px-3 py-1.5 text-xs font-medium transition"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        Baixar
-                      </a>
-                    </div>
-                  </div>
-
-                  {adendos.length > 0 && (
-                    <div className="pl-4 border-l-2 border-[#e07a5f]/40 space-y-2">
-                      {adendos.map((ad) => (
-                        <div
-                          key={ad.id}
-                          className="rounded-xl bg-white border border-black/[0.05] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-full bg-[#f8eadc] text-[#9a4a33] px-2 py-0.5 text-[10px] font-semibold">
-                                Adendo
-                              </span>
-                              <span className="text-xs font-semibold text-[#1c2026]">{ad.titulo}</span>
-                            </div>
-                            <div className="text-[11px] text-neutral-400 mt-0.5">
-                              {ad.nome_arquivo} · {formatarTamanho(ad.tamanho_bytes)} · {formatarDataCurta(ad.criado_em)}
-                            </div>
-                          </div>
-                          <a
-                            href={arquivosApi.urlDownload(ad.id)}
-                            className="inline-flex items-center gap-1 rounded-full border border-black/10 px-2.5 py-1 text-[11px] font-medium text-[#1c2026] hover:border-[#e07a5f]"
-                          >
-                            <Download className="w-3 h-3" />
-                            Baixar
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      ) : (
-        <section className="card-superficie rounded-[26px] p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#1c2026]">Solicitações ao cliente</h2>
-            <div className="inline-flex rounded-full bg-[#f3f1ec] p-1 text-xs font-medium">
-              {(['pendente', 'recebido', 'todos'] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFiltro(f)}
-                  className={`px-3 py-1 rounded-full cursor-pointer ${
-                    filtro === f ? 'bg-[#1c2026] text-white' : 'text-neutral-600'
-                  }`}
-                >
-                  {f === 'pendente' ? 'Pendentes' : f === 'recebido' ? 'Recebidos' : 'Todos'}
-                </button>
-              ))}
-            </div>
+          {aba === 'cofre'
+            ? <Botao escuro icone={Upload} onClick={() => abrirUpload(null)}>Subir documento</Botao>
+            : <Botao escuro icone={Plus} onClick={() => { setErroModal(null); setModalNovo(true); }}>Pedir ao cliente</Botao>}
+        </>}>
+        {aba === 'pendentes' && (
+          <div className="k-barra mb-2">
+            <Chips valor={filtro} onChange={setFiltro} opcoes={[{ id: 'pendente', rotulo: 'Esperando' }, { id: 'recebido', rotulo: 'Recebidos' }, { id: 'todos', rotulo: 'Todos' }]} />
           </div>
+        )}
+        {aba === 'cofre' ? (
+          <Tabela colunas={colArq} linhas={linhasArq} chave={(l) => l.orig.id} rotulo="documentos" reiniciarCom={termo}
+            vazio={<Vazio icone={FilePlus2} titulo={termo ? 'Nada encontrado' : 'Nenhum arquivo ainda'}>{termo ? 'Tente outro termo.' : 'Suba contratos, procurações ou comprovantes (PDF, imagem, DOCX ou TXT, até 5 MB).'}</Vazio>} />
+        ) : (
+          <Tabela colunas={colPed} linhas={linhasPed} chave={(d) => d.id} rotulo="pedidos" reiniciarCom={termo + filtro}
+            vazio={<Vazio icone={FileCheck2} titulo="Nenhum pedido neste filtro" />} />
+        )}
+      </Grupo>
 
-          {docs.length === 0 ? (
-            <div className="py-12 text-center text-xs text-neutral-400">
-              <FileCheck2 className="w-7 h-7 mx-auto mb-2 text-[#e07a5f]" />
-              Nenhuma pendência neste filtro.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {docs.map((d) => (
-                <div
-                  key={d.id}
-                  className="rounded-2xl bg-[#faf9f7] border border-black/[0.05] p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-semibold text-sm text-[#1c2026]">{d.descricao}</div>
-                    <div className="text-xs text-neutral-500 mt-0.5">
-                      {d.cliente_nome}
-                      {d.ate ? ` · entregar até ${formatarDataCurta(d.ate)}` : ''}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {d.situacao === 'pendente' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void gerarCobranca(d.id)}
-                          className="inline-flex items-center gap-1 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 hover:border-[#e07a5f] cursor-pointer"
-                        >
-                          <MessageSquareText className="w-3.5 h-3.5" />
-                          Cobrar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void marcarRecebido(d.id)}
-                          className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] hover:bg-[#e07a5f] text-white px-3 py-1.5 text-xs font-medium transition cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          Recebido
-                        </button>
-                      </>
-                    ) : (
-                      <span className="rounded-full bg-[#dff2ea] text-[#1e6a52] px-2.5 py-1 text-xs font-semibold">
-                        Recebido
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      {vendo && <VerDocumento doc={vendo} onFechar={() => setVendo(null)} />}
 
       {/* Modal: Upload ou Adendo */}
       {modalUpload && (
@@ -457,11 +304,16 @@ export function PaginaDocumentos() {
               </button>
             </div>
             {paiAdendo && (
-              <div className="rounded-2xl bg-[#f8eadc]/60 px-3.5 py-2.5 text-xs text-[#6f351e]">
+              <div className="rounded-2xl bg-[#f3f1ec]/60 px-3.5 py-2.5 text-xs text-[#6f351e]">
                 Ligado ao original: <strong>{paiAdendo.titulo}</strong> (o documento original permanece intacto).
               </div>
             )}
             <form onSubmit={enviarArquivo} className="space-y-3.5">
+              {erroModal && (
+                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  {erroModal}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">Título</label>
                 <input
@@ -524,7 +376,7 @@ export function PaginaDocumentos() {
                     type="checkbox"
                     checked={assinadoArq}
                     onChange={(e) => setAssinadoArq(e.target.checked)}
-                    className="accent-[#e07a5f]"
+                    className="accent-[#1c2026]"
                   />
                   Documento assinado (trava imutável: não pode ser sobrescrito nem excluído)
                 </label>
@@ -533,7 +385,7 @@ export function PaginaDocumentos() {
                 <button type="button" onClick={() => setModalUpload(false)} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
                   Cancelar
                 </button>
-                <button type="submit" disabled={salvando} className="rounded-full bg-[#e07a5f] text-white px-5 py-2 text-xs font-medium cursor-pointer disabled:opacity-60">
+                <button type="submit" disabled={salvando} className="rounded-full bg-[#1c2026] text-white px-5 py-2 text-xs font-medium cursor-pointer disabled:opacity-60">
                   {salvando ? 'Enviando...' : 'Salvar no cofre'}
                 </button>
               </div>
@@ -553,6 +405,11 @@ export function PaginaDocumentos() {
               </button>
             </div>
             <form onSubmit={solicitarDocumento} className="space-y-3.5">
+              {erroModal && (
+                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  {erroModal}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
                 <select
@@ -592,7 +449,7 @@ export function PaginaDocumentos() {
                 <button type="button" onClick={() => setModalNovo(false)} className="rounded-full border border-black/10 px-4 py-2 text-xs font-medium text-neutral-600 cursor-pointer">
                   Cancelar
                 </button>
-                <button type="submit" disabled={salvando} className="rounded-full bg-[#e07a5f] text-white px-5 py-2 text-xs font-medium cursor-pointer">
+                <button type="submit" disabled={salvando} className="rounded-full bg-[#1c2026] text-white px-5 py-2 text-xs font-medium cursor-pointer">
                   {salvando ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>

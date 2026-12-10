@@ -18,7 +18,8 @@ export const diasEntre = (de, ate) => Math.round((paraData(ate) - paraData(de)) 
 export const dataValida = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && paraTexto(paraData(s)) === s;
 
 // hoje no fuso do escritório
-export const hoje = (agora = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(agora);
+// (o 2º argumento é o fuso do escritório; sem ele vale o do servidor)
+export const hoje = (agora = new Date(), fuso = FUSO) => new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(agora);
 
 // Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher)
 function pascoa(ano) {
@@ -56,29 +57,63 @@ export function feriadosNacionais(ano) {
 const emRecesso = (s) => { const md = s.slice(5); return md >= '12-20' || md <= '01-20'; };
 
 // motivo para o dia não ser útil (ou null se for útil)
-export function motivoNaoUtil(s, extras = new Set()) {
+// calendario (opcional): { mapa: Map(data → { tipo, descricao }), anos: Set } do tribunal (src/calendarios.js). Nos anos que
+// ele cobre, vale no lugar da lista genérica de feriados nacionais: feriado e recesso não contam; ponto facultativo conta
+// como dia útil (o aviso fica por conta de quem chama).
+export function motivoNaoUtil(s, extras = new Set(), calendario = null) {
   const dow = paraData(s).getUTCDay();
   if (dow === 0) return 'domingo';
   if (dow === 6) return 'sábado';
-  const nac = feriadosNacionais(Number(s.slice(0, 4))).get(s);
-  if (nac) return nac;
+  if (calendario && calendario.anos.has(Number(s.slice(0, 4)))) {
+    const c = calendario.mapa.get(s);
+    if (c && c.tipo !== 'ponto_facultativo') return `${c.descricao} (calendário do tribunal)`;
+  } else {
+    const nac = feriadosNacionais(Number(s.slice(0, 4))).get(s);
+    if (nac) return nac;
+  }
   if (extras.has(s)) return 'feriado cadastrado pelo escritório';
   if (emRecesso(s)) return 'suspensão de prazos (CPC, art. 220)';
   return null;
 }
-export const diaUtil = (s, extras) => motivoNaoUtil(s, extras) === null;
+export const diaUtil = (s, extras, calendario = null) => motivoNaoUtil(s, extras, calendario) === null;
+
+// Dia COM EXPEDIENTE forense (vale para a data de publicação, não para a contagem do prazo): a suspensão de prazos do
+// art. 220 vai até 20/01, mas o expediente volta em 07/01 (recesso de 20/12 a 06/01, Res. CNJ 244/2016). Uma
+// disponibilização em 11/01 se considera publicada em 12/01, e o prazo começa a contar em 21/01 (não em 22/01).
+const emRecessoForense = (s) => { const md = s.slice(5); return md >= '12-20' || md <= '01-06'; };
+// Com o calendário do tribunal (src/calendarios.js), nos anos que ele cobre vale o dele no lugar dos feriados nacionais.
+export function temExpediente(s, extras = new Set(), calendario = null) {
+  const dow = paraData(s).getUTCDay();
+  if (dow === 0 || dow === 6) return false;
+  if (calendario && calendario.anos.has(Number(s.slice(0, 4)))) {
+    const c = calendario.mapa.get(s);
+    if (c && c.tipo !== 'ponto_facultativo') return false;
+  } else if (feriadosNacionais(Number(s.slice(0, 4))).has(s)) return false;
+  if (extras.has(s)) return false;
+  return !emRecessoForense(s);
+}
 
 // Vencimento de um prazo que começa a correr a partir de `inicio` (data da intimação/publicação).
-export function calcularVencimento(inicio, dias, { diasUteis = true, feriados = [] } = {}) {
+// Em dias corridos, { suspenderRecesso: true } aplica o art. 220 do CPC (curso suspenso de 20/12 a 20/01) para prazos
+// processuais. O padrão é NÃO suspender: prazo material, decadencial ou penal em dias corridos corre no recesso, e
+// suspender sem pedir empurraria o vencimento até um mês para depois do real.
+export function calcularVencimento(inicio, dias, { diasUteis = true, feriados = [], calendario = null, suspenderRecesso = false } = {}) {
   if (!dataValida(inicio)) throw new Error('Data de início inválida.');
   if (!Number.isInteger(dias) || dias < 1 || dias > 3650) throw new Error('Quantidade de dias inválida.');
   const extras = new Set(feriados);
   let d = inicio;
   if (diasUteis) {
-    for (let contados = 0; contados < dias;) { d = somarDias(d, 1); if (diaUtil(d, extras)) contados++; }
+    for (let contados = 0; contados < dias;) { d = somarDias(d, 1); if (diaUtil(d, extras, calendario)) contados++; }
   } else {
-    d = somarDias(inicio, dias);
-    while (!diaUtil(d, extras)) d = somarDias(d, 1);
+    if (suspenderRecesso) {
+      d = inicio;
+      for (let contados = 0; contados < dias;) { d = somarDias(d, 1); if (!emRecesso(d)) contados++; }
+    } else {
+      d = somarDias(inicio, dias);
+    }
+    // vencimento em dia sem expediente vai para o próximo dia COM expediente. O fechamento do fórum (recesso) vai só até
+    // 06/01; de 07/01 a 20/01 há expediente (só a contagem dos prazos processuais fica suspensa). Antes rolava até 21/01.
+    while (!temExpediente(d, extras, calendario)) d = somarDias(d, 1);
   }
   return d;
 }

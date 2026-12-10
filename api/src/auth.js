@@ -6,8 +6,8 @@
 // Quais processos cada advogado/estagiário vê: usuarios.acesso_processos = todos | selecionados (o dono escolhe), mais
 // os processos de que é responsável e os compartilhados com ele (migracoes/008, aplicado pelo banco).
 import crypto from 'node:crypto';
-import { banco, query, linha, linhas, comConta, transacao } from './db.js';
-import { falha, texto, opcao, inteiro } from './http.js';
+import { banco, bancoAberto, query, linha, linhas, transacao } from './db.js';
+import { falha, texto, opcao, inteiro, verificarSetupTokenCadastro } from './http.js';
 
 export const PAPEIS = {
   dono: { rotulo: 'Advogado(a) responsável', juridico: true, advogado: true, admin: true },
@@ -18,10 +18,30 @@ export const PAPEIS = {
 
 // vê todos os processos do escritório? (o dono sempre; a secretaria vê a lista sem o conteúdo jurídico)
 export const veTodosProcessos = (u) => u.papel === 'dono' || u.papel === 'secretaria' || (u.acesso_processos || 'todos') === 'todos';
+// o que vai para o banco (RLS, migracoes/029): a secretaria vê a lista de processos, mas não o conteúdo jurídico
+export const contextoProcessos = (u) => ({ usuarioId: u.id, veTodos: u.papel !== 'secretaria' && veTodosProcessos(u), soLista: u.papel === 'secretaria' });
 
 const COOKIE = 'rito_sessao';
 const DIAS_SESSAO = 30;
-const seguro = process.env.COOKIE_SECURE === '1';
+const producao = () => process.env.NODE_ENV === 'production';
+// Cookie de sessão com Secure (só viaja por HTTPS) sempre que o endereço não for a própria máquina. COOKIE_SECURE=1 força
+// sempre; COOKIE_SECURE=0 tira (desenvolvimento em http na rede local) e é IGNORADO em produção.
+if (producao() && process.env.COOKIE_SECURE === '0') console.warn('[auth] COOKIE_SECURE=0 ignorado em produção: o cookie de sessão segue com Secure fora de localhost.');
+const hostLocal = (req) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req?.headers?.host || ''));
+export const cookieSeguro = (req) => process.env.COOKIE_SECURE === '1' || !hostLocal(req) && (producao() || process.env.COOKIE_SECURE !== '0');
+
+// Cadastro de escritório novo: CADASTRO_ABERTO=1 abre, =0 fecha. Sem a variável, só a PRIMEIRA conta da instalação (banco sem
+// nenhum escritório), pelo passo a passo do painel; depois disso o cadastro fecha. Quem entra depois é convidado pela Equipe.
+async function existeEscritorio() {
+  return (await banco().query('SELECT EXISTS (SELECT 1 FROM contas) AS tem')).rows[0].tem;
+}
+
+export async function cadastroLiberado() {
+  if (process.env.CADASTRO_ABERTO === '1') return true;
+  if (process.env.CADASTRO_ABERTO === '0') return false;
+  // sem a variável: só a primeira conta (instalação nova, com o passo a passo do painel); depois, fechado
+  return !(await existeEscritorio());
+}
 
 // ---------- senhas (scrypt, sem dependências) ----------
 const N = 65536, R = 8, P = 1, TAM = 64;
@@ -68,6 +88,8 @@ export function excedeu(chave, limite, janelaMin) {
 }
 const limparTentativas = (chave) => tentativas.delete(chave);
 setInterval(() => { const agora = Date.now(); for (const [k, t] of tentativas) if (t.ate < agora) tentativas.delete(k); }, 600000).unref();
+// sessões vencidas saem do banco (sem isso a tabela só crescia)
+setInterval(() => { if (bancoAberto()) banco().query('DELETE FROM sessoes WHERE expira_em < now()').catch(() => {}); }, 3600000).unref();
 
 // ---------- sessões ----------
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -87,7 +109,7 @@ function lerCookie(req, nome) {
   }
   return null;
 }
-const cookieSessao = (valor, maxAge) => `${COOKIE}=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${seguro ? '; Secure' : ''}`;
+const cookieSessao = (valor, maxAge, req) => `${COOKIE}=${valor}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${cookieSeguro(req) ? '; Secure' : ''}`;
 
 async function criarSessao(res, usuarioId, req) {
   const token = crypto.randomBytes(32).toString('base64url');
@@ -95,24 +117,25 @@ async function criarSessao(res, usuarioId, req) {
     VALUES ($1, $2, LOCALTIMESTAMP(0) + make_interval(days => $3), $4, $5)`,
   [sha(token), usuarioId, DIAS_SESSAO, ipDe(req).slice(0, 60), String(req.headers['user-agent'] || '').slice(0, 300)]);
   await banco().query('UPDATE usuarios SET ultimo_acesso = LOCALTIMESTAMP(0) WHERE id = $1', [usuarioId]);
-  res.setHeader('Set-Cookie', cookieSessao(token, DIAS_SESSAO * 86400));
+  res.setHeader('Set-Cookie', cookieSessao(token, DIAS_SESSAO * 86400, req));
 }
 
 // Usuário da requisição (ou null). Renova a sessão quando falta menos da metade do prazo.
 // Token de API pessoal (servidor a servidor): Authorization: Bearer ritopat_<id>_<segredo>. Age como o usuário dono
 // do token, com o papel e os processos dele. Escopo "leitura" só faz GET.
 async function usuarioDoToken(req) {
-  const m = String(req.headers.authorization || '').match(/^Bearer ritopat_(\d+)_([A-Za-z0-9_-]{20,100})$/);
-  if (!m) return null;
+  const m = String(req.headers.authorization || '').match(/^Bearer ritopat_(\d{1,10})_([A-Za-z0-9_-]{20,100})$/);
+  if (!m || Number(m[1]) > 2147483647) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.cargo_id, c.nome AS conta_nome, t.id AS token_id, t.hash, t.escopo
     FROM tokens_api t JOIN usuarios u ON u.id = t.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE t.id = $1 AND t.revogado_em IS NULL AND (t.expira_em IS NULL OR t.expira_em > now()) AND u.ativo AND c.ativo AND t.conta_id = u.conta_id`, [Number(m[1])]);
   const t = rows[0];
   if (!t) return null;
   const a = Buffer.from(sha(m[2]), 'hex'), b = Buffer.from(t.hash, 'hex');
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  banco().query('UPDATE tokens_api SET ultimo_uso = now() WHERE id = $1', [t.token_id]).catch(() => {});
+  // grava o último uso no máximo uma vez por minuto (não uma escrita a cada requisição)
+  banco().query("UPDATE tokens_api SET ultimo_uso = now() WHERE id = $1 AND (ultimo_uso IS NULL OR ultimo_uso < now() - interval '1 minute')", [t.token_id]).catch(() => {});
   const { hash: _h, ...u } = t;
   return { ...u, via_token: true, permissoes: PAPEIS[u.papel] };
 }
@@ -122,7 +145,7 @@ export async function usuarioDaRequisicao(req) {
   const token = lerCookie(req, COOKIE);
   if (!token || token.length > 100) return null;
   const { rows } = await banco().query(`
-    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, c.nome AS conta_nome, s.id AS sessao,
+    SELECT u.id, u.conta_id, u.nome, u.email, u.papel, u.oab, u.acesso_processos, u.permissoes_extras, u.cargo_id, c.nome AS conta_nome, s.id AS sessao,
       s.expira_em < LOCALTIMESTAMP(0) + make_interval(days => $2) AS renovar
     FROM sessoes s JOIN usuarios u ON u.id = s.usuario_id JOIN contas c ON c.id = u.conta_id
     WHERE s.id = $1 AND s.expira_em > LOCALTIMESTAMP(0) AND u.ativo AND c.ativo
@@ -140,13 +163,38 @@ const publico = (u) => ({
     processos: veTodosProcessos(u) ? 'todos' : 'selecionados',
     // permissões extras do faturamento (#58); o dono tem todas. O painel usa só para mostrar menus: a API confere de novo.
     faturamento: u.papel === 'dono' ? ['aprovar_horas', 'aprovar_horas_todos', 'faturar', 'gerir_cobranca'] : (u.permissoes_extras || []) },
+  // cargo (src/cargos.js): o painel usa para esconder telas; a API confere de novo em cada requisição
+  cargo: u.cargo ? { id: u.cargo.id, nome: u.cargo.nome, cor: u.cargo.cor, nivel: u.cargo.nivel, permissoes: u.cargo.permissoes } : null,
 });
+
+const comPerfil = (p, extra) => ({ ...p, usuario: { ...p.usuario, telefone: extra?.telefone || null, foto: extra?.foto || null } });
+
+// foto do perfil: data URL de PNG, JPEG ou WebP, até ~290 KB de imagem. null apaga. Confere a assinatura dos bytes
+// (não basta o prefixo): um SVG ou HTML disfarçado não passa.
+function validarFoto(valor) {
+  if (valor === null || valor === '') return null;
+  if (typeof valor !== 'string' || valor.length > 400000) falha(400, 'Foto grande demais (use uma imagem menor).');
+  const m = valor.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!m) falha(400, 'Foto inválida (use PNG, JPEG ou WebP).');
+  const b = Buffer.from(m[2], 'base64');
+  const assinatura = { png: [0x89, 0x50, 0x4e, 0x47], jpeg: [0xff, 0xd8, 0xff], webp: [0x52, 0x49, 0x46, 0x46] }[m[1]];
+  if (b.length < 12 || !assinatura.every((x, i) => b[i] === x) || (m[1] === 'webp' && b.subarray(8, 12).toString('latin1') !== 'WEBP')) {
+    falha(400, 'Foto inválida (o arquivo não é a imagem que diz ser).');
+  }
+  return valor;
+}
 
 // ---------- rotas sem login: /api/auth/* ----------
 export async function rotasAuth(req, res, caminho, corpo) {
+  // o painel pergunta antes de mostrar o login: instalação sem escritório abre o passo a passo da primeira conta
+  if (caminho === '/api/auth/estado' && req.method === 'GET') {
+    return [200, { primeira_conta: !(await existeEscritorio()), cadastro: await cadastroLiberado() }];
+  }
+
   if (caminho === '/api/auth/cadastro' && req.method === 'POST') {
-    if (process.env.CADASTRO_ABERTO === '0') falha(403, 'O cadastro de novos escritórios está fechado nesta instalação.');
+    if (!(await cadastroLiberado())) falha(403, 'O cadastro de novos escritórios está fechado nesta instalação.');
     if (excedeu(`cadastro:${ipDe(req)}`, 5, 60)) falha(429, 'Muitos cadastros deste endereço. Tente mais tarde.');
+    verificarSetupTokenCadastro(req, corpo);
     const escritorio = texto(corpo.escritorio, { campo: 'o nome do escritório', max: 120, obrigatorio: true });
     const nome = texto(corpo.nome, { campo: 'seu nome', max: 120, obrigatorio: true });
     const mail = email(corpo.email);
@@ -169,24 +217,27 @@ export async function rotasAuth(req, res, caminho, corpo) {
   }
 
   if (caminho === '/api/auth/entrar' && req.method === 'POST') {
-    const mail = limparEmail(corpo.email);
-    const senha = typeof corpo.senha === 'string' ? corpo.senha : '';
-    if (excedeu(`login-ip:${ipDe(req)}`, 30, 15) || excedeu(`login-email:${mail}`, 8, 15)) {
+    const mail = limparEmail(corpo.email).slice(0, 254);
+    const senha = typeof corpo.senha === 'string' ? corpo.senha.slice(0, 1024) : '';
+    // limite por IP, por e-mail neste IP e (mais alto) por e-mail no geral: freia força bruta sem deixar qualquer um
+    // bloquear o login de um advogado de qualquer lugar
+    if (excedeu(`login-ip:${ipDe(req)}`, 30, 15) || excedeu(`login-email-ip:${mail}:${ipDe(req)}`, 8, 15) || excedeu(`login-email:${mail}`, 60, 15)) {
       falha(429, 'Muitas tentativas. Espere alguns minutos e tente de novo.');
     }
     const u = (await banco().query(`SELECT u.*, c.nome AS conta_nome FROM usuarios u JOIN contas c ON c.id = u.conta_id
       WHERE lower(u.email) = $1 AND u.ativo AND c.ativo`, [mail])).rows[0];
     const ok = await conferirSenha(senha, u?.senha_hash || await HASH_FALSO());
     if (!u || !ok) falha(401, 'E-mail ou senha incorretos.');
-    limparTentativas(`login-email:${mail}`);
+    limparTentativas(`login-email-ip:${mail}:${ipDe(req)}`);
     await criarSessao(res, u.id, req);
+    u.cargo = await (await import('./cargos.js')).cargoDoUsuario(u);
     return [200, publico(u)];
   }
 
   if (caminho === '/api/auth/sair' && req.method === 'POST') {
     const token = lerCookie(req, COOKIE);
     if (token) await banco().query('DELETE FROM sessoes WHERE id = $1', [sha(token)]);
-    res.setHeader('Set-Cookie', cookieSessao('', 0));
+    res.setHeader('Set-Cookie', cookieSessao('', 0, req));
     return [200, { ok: true }];
   }
   return null;
@@ -194,12 +245,61 @@ export async function rotasAuth(req, res, caminho, corpo) {
 
 // ---------- rotas com login: /api/eu e /api/equipe ----------
 export async function rotasConta(req, caminho, corpo, u) {
-  if (caminho === '/api/eu' && req.method === 'GET') return [200, publico(u)];
+  if (caminho === '/api/eu' && req.method === 'GET') {
+    const extra = await linha('SELECT telefone, foto FROM usuarios WHERE id = $1', [u.id]);
+    return [200, comPerfil(publico(u), extra)];
+  }
+
+  // Minha conta: a própria pessoa muda os dados dela. Papel e cargo não (isso é do responsável, em Equipe).
+  // Trocar o e-mail (que é o login) pede a senha atual e derruba as outras sessões e os tokens de API.
+  if (caminho === '/api/eu' && req.method === 'PATCH') {
+    const mudar = {};
+    if (corpo.nome !== undefined) mudar.nome = texto(corpo.nome, { campo: 'o nome', max: 120, obrigatorio: true });
+    if (corpo.oab !== undefined) mudar.oab = texto(corpo.oab, { campo: 'a OAB', max: 20 }) || null;
+    if (corpo.telefone !== undefined) {
+      const t = texto(corpo.telefone, { campo: 'o telefone', max: 30 }) || null;
+      if (t && !/^[+\d\s().-]{8,30}$/.test(t)) falha(400, 'Telefone inválido.');
+      mudar.telefone = t;
+    }
+    if (corpo.foto !== undefined) mudar.foto = validarFoto(corpo.foto);
+    let trocouEmail = false;
+    if (corpo.email !== undefined) {
+      const novo = email(corpo.email);
+      if (novo !== limparEmail(u.email)) {
+        if (excedeu(`senha-atual:${u.id}`, 8, 15)) falha(429, 'Muitas tentativas. Espere alguns minutos.');
+        const atual = await linha('SELECT senha_hash FROM usuarios WHERE id = $1', [u.id]);
+        if (!(await conferirSenha(typeof corpo.senha_atual === 'string' ? corpo.senha_atual : '', atual.senha_hash))) {
+          falha(400, 'Para trocar o e-mail, confirme com a sua senha atual.');
+        }
+        if (await linha('SELECT 1 FROM usuarios WHERE lower(email) = $1 AND id <> $2', [novo, u.id])) falha(409, 'Já existe uma conta com este e-mail.');
+        mudar.email = novo;
+        trocouEmail = true;
+      }
+    }
+    let escritorio = null;
+    if (corpo.escritorio !== undefined) {
+      if (u.papel !== 'dono') falha(403, 'Só o responsável muda o nome do escritório.');
+      escritorio = texto(corpo.escritorio, { campo: 'o nome do escritório', max: 120, obrigatorio: true });
+    }
+    const campos = Object.keys(mudar);
+    if (!campos.length && !escritorio) falha(400, 'Nada para mudar.');
+    if (campos.length) {
+      await query(`UPDATE usuarios SET ${campos.map((c, i) => `${c} = $${i + 2}`).join(', ')} WHERE id = $1`, [u.id, ...campos.map((c) => mudar[c])]);
+    }
+    if (escritorio) await query('UPDATE contas SET nome = $2 WHERE id = $1', [u.conta_id, escritorio]);
+    if (trocouEmail) {
+      await query('DELETE FROM sessoes WHERE usuario_id = $1 AND id <> $2', [u.id, u.sessao]);
+      await query('UPDATE tokens_api SET revogado_em = now() WHERE usuario_id = $1 AND revogado_em IS NULL', [u.id]);
+    }
+    const extra = await linha('SELECT nome, email, oab, telefone, foto FROM usuarios WHERE id = $1', [u.id]);
+    return [200, comPerfil(publico({ ...u, ...extra, conta_nome: escritorio || u.conta_nome }), extra)];
+  }
 
   if (caminho === '/api/equipe' && req.method === 'GET') {
     const equipe = (await query(`SELECT u.id, u.nome, u.email, u.papel, u.oab, u.ativo, u.ultimo_acesso, u.acesso_processos,
+        u.cargo_id, cg.nome AS cargo_nome, cg.cor AS cargo_cor,
         (SELECT count(*) FROM processo_acessos a WHERE a.usuario_id = u.id)::int AS processos_liberados
-      FROM usuarios u WHERE u.conta_id = $1 ORDER BY u.ativo DESC, u.nome`, [u.conta_id])).rows;
+      FROM usuarios u LEFT JOIN cargos cg ON cg.id = u.cargo_id WHERE u.conta_id = $1 ORDER BY u.ativo DESC, u.nome`, [u.conta_id])).rows;
     return [200, { equipe: equipe.map((p) => ({ ...p, papel_rotulo: PAPEIS[p.papel].rotulo, acesso_processos: veTodosProcessos(p) ? 'todos' : 'selecionados' })) }];
   }
 
@@ -253,10 +353,15 @@ export async function rotasConta(req, caminho, corpo, u) {
     if (alvo.papel === 'dono') falha(400, 'O acesso do responsável pelo escritório não muda.');
     const papel = corpo.papel === undefined ? alvo.papel : opcao(corpo.papel, ['advogado', 'estagiario', 'secretaria'], { campo: 'papel' });
     const acesso = corpo.acesso_processos === undefined ? alvo.acesso_processos : opcao(corpo.acesso_processos, ['todos', 'selecionados'], { campo: 'acesso_processos' });
-    const ativo = corpo.ativo === undefined ? alvo.ativo : corpo.ativo === true;
-    const novo = await linha(`UPDATE usuarios SET papel = $2, acesso_processos = $3, ativo = $4 WHERE id = $1
+    if (corpo.ativo !== undefined && typeof corpo.ativo !== 'boolean') falha(400, 'ativo: true ou false.');
+    const ativo = corpo.ativo === undefined ? alvo.ativo : corpo.ativo;
+    const novo = await linha(`UPDATE usuarios SET cargo_id = CASE WHEN papel <> $2 THEN NULL ELSE cargo_id END, papel = $2, acesso_processos = $3, ativo = $4 WHERE id = $1
       RETURNING id, nome, email, papel, oab, ativo, acesso_processos`, [alvo.id, papel, acesso, ativo]);
-    if (!ativo) await query('DELETE FROM sessoes WHERE usuario_id = $1', [alvo.id]);
+    if (!ativo) {
+      // desativado: sai de tudo, inclusive dos tokens de API
+      await query('DELETE FROM sessoes WHERE usuario_id = $1', [alvo.id]);
+      await query('UPDATE tokens_api SET revogado_em = now() WHERE usuario_id = $1 AND revogado_em IS NULL', [alvo.id]);
+    }
     return [200, { usuario: { ...novo, papel_rotulo: PAPEIS[novo.papel].rotulo } }];
   }
   // processos que uma pessoa da equipe vê no modo "selecionados" (o responsável marca)
@@ -287,8 +392,9 @@ export async function rotasConta(req, caminho, corpo, u) {
     if (!(await conferirSenha(typeof corpo.atual === 'string' ? corpo.atual : '', atual.senha_hash))) falha(400, 'Senha atual incorreta.');
     const nova = validarSenha(corpo.nova);
     await query('UPDATE usuarios SET senha_hash = $2 WHERE id = $1', [u.id, await hashSenha(nova)]);
-    // derruba as outras sessões (quem tinha a senha antiga sai)
+    // derruba as outras sessões e revoga os tokens de API (quem tinha a senha antiga, ou um token vazado, sai)
     await query('DELETE FROM sessoes WHERE usuario_id = $1 AND id <> $2', [u.id, u.sessao]);
+    await query('UPDATE tokens_api SET revogado_em = now() WHERE usuario_id = $1 AND revogado_em IS NULL', [u.id]);
     return [200, { ok: true }];
   }
   return null;
@@ -321,4 +427,3 @@ async function membro(id, u) {
   return m;
 }
 
-export { comConta };

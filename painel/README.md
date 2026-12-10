@@ -77,10 +77,13 @@ PG_MAX_CONEXOES=1
   ```
   O painel sobe em `http://127.0.0.1:5173` com proxy `/api` → `http://127.0.0.1:3000`.
 
-### 4. Crie um escritório de teste (dados fictícios / seed)
+### 4. Crie o escritório
 
-1. Abra `http://127.0.0.1:5173`, clique em **Criar escritório** (sempre com dados fictícios!) e entre no Radar.
-2. Opcional (popular com massa de teste): com a API rodando fora de produção, abra `http://127.0.0.1:3000/` (HUD de teste da API) e clique em **Popular com dados fictícios** para gerar cliente, tarefa, prazo, lead e documento pendente de exemplo (não cria processo nem movimentação). *(O script `npm run seed` via CLI acompanha a issue #32 / PR #51.)*
+1. Abra `http://127.0.0.1:5173`. Com o banco vazio, aparece o passo a passo do primeiro escritório (escritório, responsável,
+   acesso e revisão). Use dados fictícios. Depois do primeiro, o cadastro fecha: as outras pessoas entram pela tela
+   **Equipe**.
+2. Opcional (massa de teste): com o banco local e fora de produção, rode `npm run seed` na `api/` para criar 2 escritórios
+   fictícios com usuários de todos os papéis, clientes, processos e prazos.
 
 ## Erros comuns e como resolver
 
@@ -102,11 +105,11 @@ PG_MAX_CONEXOES=1
 
 ## Como contribuir
 
-1. Escolha uma issue em aberto na [#35](https://github.com/matheusmongarde/rito/issues/35) e comente `"peguei"`.
-2. Use o cliente `api()` em `src/lib/api.ts` (já envia cookie de sessão e trata `{ erro }` da API) e siga as páginas existentes em `src/pages/` e `src/App.tsx`.
-3. Antes de abrir PR, valide tipos, build e testes da API:
+1. Use o cliente `api()` em `src/lib/api.ts` (já envia o cookie de sessão e trata `{ erro }` da API) e o kit visual em
+   `src/ui/kit.tsx` + `src/ui/kit.css`.
+2. Antes de abrir PR, valide tipos, build e testes da API:
    ```sh
    cd painel && npm run build
    cd ../api && npm test
    ```
-4. Respeite os 4 cuidados do README da raiz: nada de dado real nem segredo no código, licenças em [`CREDITOS.md`](../CREDITOS.md).
+3. Siga o [CONTRIBUTING.md](../CONTRIBUTING.md) da raiz.

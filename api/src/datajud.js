@@ -88,6 +88,9 @@ async function umaChamada(numeroLimpo, indice, chave, fetchFn, limite) {
     if (!registros.length && (json.timed_out || json._shards?.failed > 0)) {
       throw new ErroDataJud(`DataJud respondeu incompleto (${json._shards?.failed || 0} de ${json._shards?.total || '?'} partes falharam).`, { status: resp.status });
     }
+    if (registros.length && (json.timed_out || json._shards?.failed > 0)) {
+      console.warn(`DataJud (${numeroLimpo}): resposta parcial (${json._shards?.failed || 0} de ${json._shards?.total || '?'} partes falharam, timed_out=${!!json.timed_out}).`);
+    }
     return registros;
   }
 }

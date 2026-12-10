@@ -3,6 +3,7 @@
 // ver/gravar as linhas da conta definida em app.conta_id. Cada requisição autenticada pega uma conexão, define
 // app.conta_id e a guarda num AsyncLocalStorage: as consultas dentro dela usam essa conexão automaticamente.
 // Se uma consulta de dados rodar sem conta definida, o banco dá erro (nunca devolve dados de outro escritório).
+import crypto from 'node:crypto';
 import pg from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -19,17 +20,21 @@ pg.types.setTypeParser(1700, (v) => Number(v)); // numeric
 export const FUSO = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
 
 let pool = null;
+const TEMPO_CONSULTA_MS = Math.max(0, Math.floor(Number(process.env.PG_TEMPO_CONSULTA_MS ?? 30000))) || 0;
 export function abrirBanco(url = process.env.DATABASE_URL) {
   if (pool) return pool;
   if (!url) throw new Error('Falta DATABASE_URL no .env (endereço do PostgreSQL).');
+  if (PAPEL && !/^[a-z_][a-z0-9_]{0,62}$/.test(PAPEL)) throw new Error('DB_PAPEL inválido.');
+  if (!/^[A-Za-z_/+-]{1,60}$/.test(FUSO)) throw new Error('APP_TIMEZONE inválido.');
   pool = new pg.Pool({
     connectionString: url,
     max: Number(process.env.PG_MAX_CONEXOES) || 10,
-    options: `-c timezone=${FUSO}`,
+    // statement_timeout: uma consulta presa não segura a conexão (o pool é pequeno e comConta a usa a requisição
+    // inteira). idle_in_transaction: transação esquecida aberta é derrubada. 0 desliga (PG_TEMPO_CONSULTA_MS=0).
+    options: `-c timezone=${FUSO} -c statement_timeout=${TEMPO_CONSULTA_MS} -c idle_in_transaction_session_timeout=${TEMPO_CONSULTA_MS * 2}`,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
   });
-  if (PAPEL && !/^[a-z_][a-z0-9_]{0,62}$/.test(PAPEL)) throw new Error('DB_PAPEL inválido.');
   pool.on('error', (e) => console.error('PostgreSQL (conexão ociosa):', e.message));
   return pool;
 }
@@ -54,6 +59,19 @@ const fachada = {
   },
 };
 export const banco = () => fachada;
+export const bancoAberto = () => pool !== null;
+
+// O papel efetivo da aplicação NÃO pode passar por cima da RLS (superusuário, BYPASSRLS ou dono das tabelas): senão
+// todo o isolamento entre escritórios some sem aviso. Chamada na subida (server.js), depois das migrações.
+export async function conferirPapelDaAplicacao() {
+  const { rows: [r] } = await fachada.query(`SELECT current_user AS nome, r.rolsuper OR r.rolbypassrls AS ignora_rls,
+    EXISTS (SELECT 1 FROM pg_tables t WHERE t.schemaname = 'public' AND t.tablename = 'processos' AND t.tableowner = current_user) AS dono
+    FROM pg_roles r WHERE r.rolname = current_user`);
+  if (r?.ignora_rls || r?.dono) {
+    const msg = `O papel da aplicação (${r.nome}) passa por cima da RLS (${r.ignora_rls ? 'superusuário/BYPASSRLS' : 'dono das tabelas'}): o isolamento entre escritórios não valeria. Defina DB_PAPEL (ex.: rito_app) ou conecte com um usuário sem esses poderes.`;
+    if (process.env.PERMITIR_PAPEL_SEM_RLS === '1') console.warn('AVISO:', msg); else throw new Error(msg);
+  }
+}
 export async function fecharBanco() { if (pool) { const p = pool; pool = null; await p.end(); } }
 
 const contexto = new AsyncLocalStorage();
@@ -75,13 +93,16 @@ export async function comConta(contaId, fn, extra = {}) {
   try {
     // usuário da requisição: a RLS esconde os processos que ele não pode ver (migracoes/008). Sem usuário = rotina
     // do servidor, que vê tudo do escritório.
-    await cliente.query(`SELECT set_config('app.conta_id', $1, false), set_config('app.usuario_id', $2, false), set_config('app.ve_todos', $3, false)`,
-      [String(contaId), extra.usuarioId ? String(extra.usuarioId) : '', extra.veTodos === false ? 'off' : 'on']);
+    // ve_todos é "fail-closed" no banco (migracoes/029): sem 'on', ninguém vê todos os processos. Rotina do servidor (sem
+    // usuário) diz que vê; usuário só com veTodos explícito. so_lista: vê a linha do processo, não o conteúdo (secretaria).
+    await cliente.query(`SELECT set_config('app.conta_id', $1, false), set_config('app.usuario_id', $2, false), set_config('app.ve_todos', $3, false), set_config('app.so_lista', $4, false)`,
+      [String(contaId), extra.usuarioId ? String(extra.usuarioId) : '', (extra.usuarioId ? extra.veTodos === true : extra.veTodos !== false) ? 'on' : 'off',
+        extra.usuarioId && extra.soLista === true ? 'on' : 'off']);
     return await contexto.run(store, fn);
   } finally {
     store.liberado = true;
     // a conexão volta ao pool sem conta nem usuário definidos; se não der para limpar, é descartada
-    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos'); cliente.release(); } catch (e) { cliente.release(e); }
+    try { await cliente.query('RESET app.conta_id; RESET app.usuario_id; RESET app.ve_todos; RESET app.so_lista'); cliente.release(); } catch (e) { cliente.release(e); }
   }
 }
 
@@ -89,15 +110,35 @@ export async function comConta(contaId, fn, extra = {}) {
 export async function transacao(fn) {
   const atual = ctx();
   if (!atual) throw new Error('transacao() precisa rodar dentro de comConta().');
+  if (atual.emTransacao) { // aninhada: savepoint
+    const nome = `sp${++atual.emTransacao}`;
+    await atual.cliente.query(`SAVEPOINT ${nome}`);
+    try { const r = await fn(); await atual.cliente.query(`RELEASE SAVEPOINT ${nome}`); return r; } catch (e) { await atual.cliente.query(`ROLLBACK TO SAVEPOINT ${nome}`).catch(() => {}); throw e; } finally { atual.emTransacao--; }
+  }
   await atual.cliente.query('BEGIN');
-  try { const r = await fn(); await atual.cliente.query('COMMIT'); return r; } catch (e) { await atual.cliente.query('ROLLBACK').catch(() => {}); throw e; }
+  atual.emTransacao = 1;
+  try { const r = await fn(); await atual.cliente.query('COMMIT'); return r; } catch (e) { await atual.cliente.query('ROLLBACK').catch(() => {}); throw e; } finally { atual.emTransacao = 0; }
 }
 
 // Consulta na conexão do escritório atual (ou no pool, fora de contexto: só para tabelas sem RLS)
+// Consultas com parâmetros viram "prepared statements" com nome fixo (hash do texto): o Postgres guarda o plano por
+// conexão e não replaneja a cada requisição (as políticas de RLS deixam o planejamento caro). Teto de nomes por
+// processo, para SQL montado dinamicamente não encher a memória das conexões.
+const NOMES_MAX = 600;
+const nomes = new Map();
+function nomeDaConsulta(sql) {
+  let n = nomes.get(sql);
+  if (n) return n;
+  if (nomes.size >= NOMES_MAX || sql.length > 20000 || /^\s*(BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|SET|RESET)\b/i.test(sql)) return null;
+  n = `r${crypto.createHash('sha1').update(sql).digest('hex').slice(0, 16)}`;
+  nomes.set(sql, n);
+  return n;
+}
 export function query(sql, params = []) {
   const c = ctx();
   if (c?.liberado) throw new Error('Consulta fora do contexto da conta (a conexão já foi devolvida ao pool).');
-  return (c?.cliente || banco()).query(sql, params);
+  const nome = params.length && process.env.DB_SEM_PREPARO !== '1' ? nomeDaConsulta(sql) : null;
+  return (c?.cliente || banco()).query(nome ? { name: nome, text: sql, values: params } : sql, params);
 }
 export const linhas = async (sql, params) => (await query(sql, params)).rows;
 export const linha = async (sql, params) => (await query(sql, params)).rows[0] || null;

@@ -4,7 +4,7 @@ import { linhas, query } from './db.js';
 import { inteiro, texto } from './http.js';
 import { exigirDono, ipDe } from './auth.js';
 
-export async function registrarAuditoria({ usuario, acao, entidade, entidadeId = null, antes = null, depois = null, req = null }) {
+export async function registrarAuditoria({ usuario, acao, entidade, entidadeId = null, antes = null, depois = null, req = null, obrigatoria = false }) {
   try {
     await query(
       `INSERT INTO auditoria (usuario_id, usuario_nome, acao, entidade, entidade_id, antes, depois, ip)
@@ -22,6 +22,7 @@ export async function registrarAuditoria({ usuario, acao, entidade, entidadeId =
     );
   } catch (e) {
     console.error('Falha ao gravar auditoria:', e.message);
+    if (obrigatoria) throw e;
   }
 }
 

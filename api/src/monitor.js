@@ -7,6 +7,9 @@
 // Rotina: a cada MONITOR_INTERVALO_MIN minutos, pega os processos cuja próxima sincronização já chegou (no máximo
 // MONITOR_POR_RODADA por rodada) e consulta um por vez (o cliente do DataJud já espaça as chamadas).
 // Próxima consulta: +12 h se teve novidade, +24 h se não teve. Falha temporária: espera 1 h, 2 h, 4 h... até 24 h.
+import { avisarNovidades } from './cerebro.js';
+import { lerConfig } from './secretaria.js';
+import { jidDoTelefone } from './whatsapp.js';
 import { banco, comConta, transacao, linha, linhas, query, foraDoContexto } from './db.js';
 import { consultarProcesso, normalizar, ErroDataJud } from './datajud.js';
 import { impressao, classificar } from './movimentos.js';
@@ -27,7 +30,7 @@ export const sincronizando = (contaId, processoId) => emAndamento.has(`${contaId
 // opcoes.manual: pedido pela tela (cadastro, botão Atualizar). Falha manual NÃO conta em falhas_seguidas (não dispara
 // o alerta do Radar à toa) e a rotina tenta de novo em 5 min. opcoes.fetchFn: para testes.
 export async function sincronizarProcesso(contaId, processoId, { fetchFn, manual = false } = {}) {
-  const p = await comConta(contaId, () => linha(`SELECT id, numero_limpo, numero_cnj, tribunal, sincronizado_em, falhas_seguidas,
+  const p = await comConta(contaId, () => linha(`SELECT id, numero_limpo, numero_cnj, tribunal, sincronizado_em, falhas_seguidas, encontrado,
       NOT EXISTS (SELECT 1 FROM movimentacoes m WHERE m.processo_id = processos.id) AS primeira
     FROM processos WHERE id = $1`, [processoId]));
   if (!p) return { ok: false, erro: 'Processo não encontrado.' };
@@ -48,7 +51,8 @@ export async function sincronizarProcesso(contaId, processoId, { fetchFn, manual
   if (!dados.encontrado) {
     await comConta(contaId, () => query(`UPDATE processos SET encontrado = false, falhas_seguidas = 0, ultimo_erro = NULL,
       sincronizado_em = now(), proxima_sincronizacao = now() + interval '24 hours' WHERE id = $1`, [p.id]));
-    await comConta(contaId, () => emitir('processo.nao_encontrado', { processo: { id: p.id, numero_cnj: p.numero_cnj } }));
+    // só na passagem para "não encontrado": a nova consulta a cada 24 h não repete o aviso aos outros sistemas
+    if (p.encontrado !== false) await comConta(contaId, () => emitir('processo.nao_encontrado', { processo: { id: p.id, numero_cnj: p.numero_cnj } }));
     return { ok: true, encontrado: false, novas: 0, relevantes: 0 };
   }
 
@@ -60,7 +64,7 @@ export async function sincronizarProcesso(contaId, processoId, { fetchFn, manual
     vista: p.primeira && i < todas.length - NOVAS_NA_PRIMEIRA,
   }));
 
-  return comConta(contaId, () => transacao(async () => {
+  const r = await comConta(contaId, () => transacao(async () => {
     const inseridas = movs.length ? await linhas(`
       INSERT INTO movimentacoes (processo_id, grau, data_hora, codigo, nome, complementos, orgao, relevante, impressao, vista_em)
       SELECT $1, x.grau, x.data_hora::timestamptz, x.codigo, x.nome, COALESCE(x.complementos, '[]'), x.orgao, x.relevante, x.impressao,
@@ -80,9 +84,22 @@ export async function sincronizarProcesso(contaId, processoId, { fetchFn, manual
       JSON.stringify(dados.graus), dados.data_ajuizamento, dados.nivel_sigilo, dados.atualizado_em, novas.length > 0,
       dados.classe_codigo, dados.sistema, dados.formato]);
     if (novas.length) await emitir('processo.movimentacao_nova', { processo: { id: p.id, numero_cnj: p.numero_cnj }, novas: novas.length, relevantes });
-    return { ok: true, encontrado: true, novas: novas.length, relevantes, total: movs.length };
+    return { ok: true, encontrado: true, novas: novas.length, relevantes, total: movs.length, _novasIds: novas.filter((m) => m.relevante).map((m) => m.id) };
   }));
+  // ato relevante novo: o cliente vinculado recebe o aviso pela fila da secretaria (src/cerebro.js). Fora da transação:
+  // falha no aviso não desfaz a sincronização.
+  const ids = r._novasIds;
+  delete r._novasIds;
+  // na 1ª sincronização (processo recém-cadastrado) nada vira aviso: seria o histórico inteiro do processo
+  if (ids?.length && !p.primeira) {
+    await avisarNovidades(contaId, p.id, ids, { jidDoTelefone, lerConfig, fetchFn: fetchFnIa })
+      .catch((e) => console.error(`Aviso ao cliente (processo ${p.id}):`, e.message));
+  }
+  return r;
 }
+// IA dos avisos: a mesma do escritório (fetch padrão); testes trocam por _definirFetchIa
+let fetchFnIa;
+export function _definirFetchIa(fn) { fetchFnIa = fn; }
 
 // Dispara a sincronização em segundo plano (a requisição responde na hora). false = já estava sincronizando.
 export function sincronizarEmSegundoPlano(contaId, processoId, opcoes = {}) {
@@ -123,10 +140,15 @@ export async function rodada({ porRodada = Number(process.env.MONITOR_POR_RODADA
         const r = await sincronizarProcesso(item.conta, item.id, { fetchFn });
         processados++;
         if (!r.ok) falhas++;
+        if (!r.ok && /esperar|limite|429/i.test(r.erro || '')) break;
       } catch (e) {
         falhas++;
         estado.ultimo_erro = e.message;
         console.error(`Monitor: processo ${item.id} (conta ${item.conta}):`, e.message);
+        // erro inesperado (banco, dado estranho): o processo vai para o fim da fila (1 h), senão voltava à frente em
+        // toda rodada e travava a fila de todos os escritórios
+        await comConta(item.conta, () => query(`UPDATE processos SET ultimo_erro = $2, proxima_sincronizacao = now() + interval '1 hour' WHERE id = $1`,
+          [item.id, String(e.message).slice(0, 300)])).catch(() => {});
       } finally {
         emAndamento.delete(chave);
       }

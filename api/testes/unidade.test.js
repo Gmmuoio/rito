@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 process.env.DATAJUD_INTERVALO_MS = '0';
 process.env.DATAJUD_ESPERA_MS = '0';
+process.env.DJEN_INTERVALO_MS = '0';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { lerNumeroCnj, indiceDataJud, digitoVerificador } from '../src/cnj.js';
@@ -9,6 +10,8 @@ import { calcularVencimento, feriadosNacionais, motivoNaoUtil } from '../src/dat
 import { classificar, sugerirPrazo, impressao } from '../src/movimentos.js';
 import { ordenarRadar, classificarItem } from '../src/urgencia.js';
 import { normalizar } from '../src/datajud.js';
+import { fusoDaUF, fusoValido, ufValida, UFS, FUSO_PADRAO } from '../src/fusos.js';
+import { hoje } from '../src/datas.js';
 
 test('número CNJ: confere o dígito verificador e acha o tribunal', () => {
   const ok = lerNumeroCnj('0000832-35.2018.4.01.3202'); // exemplo da wiki do DataJud
@@ -142,6 +145,22 @@ test('DJEN: data de publicação e prazo sugerido da intimação', async () => {
   assert.deepEqual(c.advogados, [{ nome: 'X', numero_oab: '1', uf_oab: 'SP' }]);
 });
 
+test('DJEN: baixa a certidão em PDF pelo hash e recusa o que não é PDF', async () => {
+  const { baixarCertidao, ErroDjen } = await import('../src/djen.js');
+  const pdf = Buffer.from('%PDF-1.4\n% certidão fictícia\n%%EOF\n');
+  const chamadas = [];
+  const resp = (status, corpo, tipo = 'application/pdf') => async (url) => { chamadas.push(url); return new Response(corpo, { status, headers: { 'Content-Type': tipo } }); };
+  const ok = await baixarCertidao('h9001', { fetchFn: resp(200, pdf) });
+  assert.equal(ok.mime, 'application/pdf');
+  assert.equal(ok.tamanho, pdf.length);
+  assert.match(ok.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(chamadas[0].endsWith('/api/v1/comunicacao/h9001/certidao'), chamadas[0]);
+  // 404 = definitivo; corpo que não é PDF = recusa (nunca arquiva página de erro); sem hash = erro de entrada
+  await assert.rejects(baixarCertidao('h1', { fetchFn: resp(404, '') }), (e) => e instanceof ErroDjen && !e.temporario);
+  await assert.rejects(baixarCertidao('h1', { fetchFn: resp(200, '<html>erro</html>', 'text/html') }), (e) => e instanceof ErroDjen);
+  await assert.rejects(baixarCertidao('', { fetchFn: resp(200, pdf) }), (e) => e instanceof ErroDjen && !e.temporario);
+});
+
 test('webhooks: recusa endereço interno; assinatura HMAC com carimbo de tempo', async () => {
   const { ipInterno, assinar } = await import('../src/webhooks.js');
   for (const ip of ['127.0.0.1', '10.1.2.3', '172.16.0.9', '192.168.0.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) assert.equal(ipInterno(ip), true, ip);
@@ -158,4 +177,86 @@ test('nome monitorado: publicações juntadas por processo, com o polo do client
   ], 'Jose Exemplo');
   assert.equal(g.length, 1);
   assert.deepEqual([g[0].polo, g[0].publicacoes, g[0].primeira_data, g[0].ultima_data, g[0].tipo_documento], ['A', 2, '2026-11-03', '2026-11-20', 'Decisão']);
+});
+
+test('webhook: IPv6 entre colchetes, IPv4 mapeado em hexadecimal e faixas reservadas são internos', async () => {
+  const { ipInterno } = await import('../src/webhooks.js');
+  for (const ip of ['[::1]', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '64:ff9b::a00:1', '2002:7f00:1::', '198.18.0.1', '192.0.0.1', 'fc00::1', 'nao-e-ip']) assert.equal(ipInterno(ip), true, ip);
+  for (const ip of ['8.8.8.8', '2001:4860:4860::8888', '::ffff:808:808']) assert.equal(ipInterno(ip), false, ip);
+  const { validarUrl } = await import('../src/webhooks.js');
+  assert.throws(() => validarUrl('https://[::1]:8443/x'), /interno/);
+  assert.throws(() => validarUrl('https://[::ffff:a9fe:a9fe]/x'), /interno/);
+});
+
+test('prazo de intimação entre 07/01 e 20/01: publica no dia útil seguinte e conta a partir de 21/01 (CPC, art. 220)', async () => {
+  const { dataPublicacao } = await import('../src/intimacoes.js');
+  const { calcularVencimento } = await import('../src/datas.js');
+  assert.equal(dataPublicacao('2027-01-11'), '2027-01-12', 'expediente volta em 07/01');
+  assert.equal(calcularVencimento('2027-01-12', 1), '2027-01-21', '1º dia contado é 21/01');
+  assert.equal(dataPublicacao('2026-12-22'), '2027-01-07', 'no recesso forense (20/12 a 06/01) não há publicação');
+  assert.equal(dataPublicacao('2026-12-04'), '2026-12-07', 'sexta → segunda');
+});
+
+test('publicação da intimação respeita o calendário do tribunal (recesso de junho em PE) e o recesso forense', async () => {
+  const { dataPublicacao } = await import('../src/intimacoes.js');
+  const mapa = new Map([['2026-06-22', { tipo: 'feriado', descricao: 'Corpus Christi (transferido)' }], ['2026-06-23', { tipo: 'recesso', descricao: 'recesso' }],
+    ['2026-06-24', { tipo: 'feriado', descricao: 'São João' }], ...['25', '26', '29', '30'].map((d) => [`2026-06-${d}`, { tipo: 'recesso', descricao: 'recesso' }]),
+    ['2026-06-04', { tipo: 'ponto_facultativo', descricao: 'Corpus Christi (expediente normal)' }]]);
+  const tjpe = { mapa, anos: new Set([2026]) };
+  assert.equal(dataPublicacao('2026-06-19', [], tjpe), '2026-07-01', 'pula o recesso de junho do TJPE');
+  assert.equal(dataPublicacao('2026-06-19'), '2026-06-22', 'sem calendário: lista genérica');
+  assert.equal(dataPublicacao('2026-06-03', [], tjpe), '2026-06-04', 'ponto facultativo tem expediente');
+});
+
+test('fuso por estado (Lei 12.876/2013): AC em UTC-5, MT/MS/RO/RR/AM em UTC-4, o resto em Brasília', () => {
+  assert.equal(UFS.length, 27);
+  assert.equal(fusoDaUF('AC'), 'America/Rio_Branco');
+  for (const uf of ['AM', 'RO', 'RR', 'MT', 'MS']) assert.notEqual(fusoDaUF(uf), FUSO_PADRAO, uf);
+  for (const uf of UFS.filter((u) => !['AC', 'AM', 'RO', 'RR', 'MT', 'MS'].includes(u))) assert.equal(fusoDaUF(uf), FUSO_PADRAO, uf);
+  assert.equal(fusoDaUF('XX'), FUSO_PADRAO);
+  assert.equal(ufValida('sp'), false); // só sigla em maiúsculas
+  assert.ok(fusoValido('America/Rio_Branco'));
+  assert.equal(fusoValido('Marte/Olimpo'), false);
+  assert.equal(fusoValido(42), false);
+});
+
+test('"hoje" muda de dia conforme o fuso do escritório', () => {
+  const instante = new Date('2026-12-08T02:30:00Z'); // 23h30 em Brasília (dia 7), 21h30 em Rio Branco (dia 7), 22h30 em Manaus
+  assert.equal(hoje(instante, 'America/Sao_Paulo'), '2026-12-07');
+  assert.equal(hoje(instante, fusoDaUF('AC')), '2026-12-07');
+  const outro = new Date('2026-12-08T03:30:00Z'); // 00h30 em Brasília (dia 8), 22h30 em Rio Branco (dia 7)
+  assert.equal(hoje(outro, 'America/Sao_Paulo'), '2026-12-08');
+  assert.equal(hoje(outro, fusoDaUF('AC')), '2026-12-07');
+  assert.equal(hoje(outro, fusoDaUF('MT')), '2026-12-07');
+});
+
+test('jurimetria: mediana de valores (par e ímpar), ignora nulos', async () => {
+  const { mediana } = await import('../src/jurimetria.js');
+  assert.equal(mediana([]), null);
+  assert.equal(mediana([5]), 5);
+  assert.equal(mediana([3, 1, 2]), 2); // ímpar, desordenado
+  assert.equal(mediana([1, 2, 3, 4]), 2.5); // par: média dos dois do meio
+  assert.equal(mediana([10, null, undefined, NaN, 20, 30]), 20); // só os três números
+});
+
+test('jurimetria: fatia (porcentagem com uma casa, 0 quando o total é 0)', async () => {
+  const { fatia } = await import('../src/jurimetria.js');
+  assert.equal(fatia(1, 0), 0);
+  assert.equal(fatia(0, 10), 0);
+  assert.equal(fatia(1, 3), 33.3);
+  assert.equal(fatia(2, 2), 100);
+});
+
+test('jurimetria: concentração devolve topo anônimo e a parcela do topo, sem identificar ninguém', async () => {
+  const { concentracaoTop } = await import('../src/jurimetria.js');
+  const c = concentracaoTop([10, 50, 30, 5, 3, 2], 3); // total 100; topo 3 = 50+30+10 = 90
+  assert.equal(c.entidades, 6);
+  assert.equal(c.total, 100);
+  assert.equal(c.top.length, 3);
+  assert.deepEqual(c.top[0], { posicao: 1, valor: 50, parcela: 50 });
+  assert.deepEqual(c.top[1], { posicao: 2, valor: 30, parcela: 30 });
+  assert.equal(c.parcela_top, 90);
+  assert.ok(!JSON.stringify(c).toLowerCase().includes('cliente'), 'não traz identificação');
+  const vazio = concentracaoTop([]);
+  assert.deepEqual([vazio.entidades, vazio.total, vazio.top.length, vazio.parcela_top], [0, 0, 0, 0]);
 });

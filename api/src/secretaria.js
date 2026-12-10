@@ -10,10 +10,12 @@
 //   • "1" confirma, "2" pede para remarcar (vai para a equipe no Radar), "SAIR" tira a autorização e cancela a fila.
 //     1 e 2 só valem como resposta a um lembrete ainda sem resposta;
 //   • a equipe respondeu na conversa: o assistente fica quieto ali por algumas horas (os lembretes continuam).
-import { banco, comConta, linha, linhas, query, FUSO } from './db.js';
+import { avisoAindaVale } from './cerebro.js';
+import { banco, comConta, linha, linhas, query, transacao, FUSO } from './db.js';
 import { falha, texto, inteiro, opcao, booleano } from './http.js';
-import { ehJuridico } from './auth.js';
+import { ehJuridico, veTodosProcessos } from './auth.js';
 import { jidDoTelefone, provedor } from './whatsapp.js';
+import { lerAjustes } from './ajustes.js';
 
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
@@ -39,6 +41,9 @@ export const CONFIG_PADRAO = {
   pausa_horas: 12,                              // a equipe respondeu: o assistente fica quieto por esse tempo
   intervalo_s: 20,                              // pausa entre lembretes (varia entre 1x e 2x)
   limite_dia: 150,
+  // aviso automático ao cliente quando chega ato relevante no processo dele (src/cerebro.js):
+  // automatico (vai pela fila) | revisar (fica esperando o advogado aprovar) | desligado; ia: a IA deixa o texto natural
+  atualizar_cliente: { modo: 'automatico', ia: true },
   modelos: MODELOS_PADRAO,
 };
 
@@ -52,8 +57,11 @@ export function mesclarConfig(salva = {}) {
   return c;
 }
 
+// fuso: o do escritório (Ajustes; AC/AM não são o horário de Brasília). Não é gravado com a config (vem dos Ajustes).
 export async function lerConfig() {
-  return mesclarConfig((await linha('SELECT config FROM wa_conexoes'))?.config || {});
+  const cfg = mesclarConfig((await linha('SELECT config FROM wa_conexoes'))?.config || {});
+  cfg.fuso = (await lerAjustes()).fuso;
+  return cfg;
 }
 
 function validarConfig(corpo, atual) {
@@ -79,6 +87,10 @@ function validarConfig(corpo, atual) {
   }
   if (corpo.pausa_horas !== undefined) novo.pausa_horas = inteiro(corpo.pausa_horas, { campo: 'pausa_horas', min: 0, max: 72 }) ?? 0;
   if (corpo.intervalo_s !== undefined) novo.intervalo_s = inteiro(corpo.intervalo_s, { campo: 'intervalo_s', min: 10, max: 600 });
+  if (corpo.atualizar_cliente) {
+    if (corpo.atualizar_cliente.modo !== undefined) novo.atualizar_cliente.modo = opcao(corpo.atualizar_cliente.modo, ['automatico', 'revisar', 'desligado'], { campo: 'atualizar_cliente.modo' });
+    if (corpo.atualizar_cliente.ia !== undefined) novo.atualizar_cliente.ia = booleano(corpo.atualizar_cliente.ia, true);
+  }
   if (corpo.limite_dia !== undefined) novo.limite_dia = inteiro(corpo.limite_dia, { campo: 'limite_dia', min: 1, max: 1000 });
   if (corpo.modelos) {
     for (const [k, v] of Object.entries(corpo.modelos)) {
@@ -90,16 +102,17 @@ function validarConfig(corpo, atual) {
 }
 
 // ---------- datas no fuso do escritório ----------
-const partes = (d) => Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+// fuso: o do escritório (cfg.fuso, de lerConfig); sem ele, o do servidor (APP_TIMEZONE)
+const partes = (d, fuso) => Object.fromEntries(new Intl.DateTimeFormat('pt-BR', { timeZone: fuso, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   .formatToParts(d).map((x) => [x.type, x.value]));
-const diaLocal = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: FUSO });
+const diaLocal = (d, fuso) => new Date(d).toLocaleDateString('en-CA', { timeZone: fuso });
 const horaTexto = (p) => (p.minute === '00' ? `${Number(p.hour)}h` : `${Number(p.hour)}h${p.minute}`);
 
 // "hoje às 14h30" · "amanhã (sexta, 11/12) às 9h" · "na quarta, 16/12, às 10h"
-export function quandoTexto(inicio, agora = new Date()) {
+export function quandoTexto(inicio, agora = new Date(), fuso = FUSO) {
   const d = new Date(inicio);
-  const p = partes(d);
-  const dias = Math.round((Date.parse(diaLocal(d)) - Date.parse(diaLocal(agora))) / 86400000);
+  const p = partes(d, fuso);
+  const dias = Math.round((Date.parse(diaLocal(d, fuso)) - Date.parse(diaLocal(agora, fuso))) / 86400000);
   const semana = p.weekday.replace('-feira', '');
   if (dias === 0) return `hoje às ${horaTexto(p)}`;
   if (dias === 1) return `amanhã (${semana}, ${p.day}/${p.month}) às ${horaTexto(p)}`;
@@ -107,15 +120,15 @@ export function quandoTexto(inicio, agora = new Date()) {
   return `${artigo} ${semana}, ${p.day}/${p.month}, às ${horaTexto(p)}`;
 }
 
-function agoraNoFuso(agora = new Date()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: FUSO, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+function agoraNoFuso(agora = new Date(), fuso = FUSO) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: fuso, weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
     .formatToParts(agora).map((x) => [x.type, x.value]));
   return { dia: { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[p.weekday], min: (Number(p.hour) % 24) * 60 + Number(p.minute) };
 }
 const minutos = (hhmm) => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
-export const dentroDaJanela = (cfg, agora) => { const { min } = agoraNoFuso(agora); return min >= minutos(cfg.janela.ini) && min < minutos(cfg.janela.fim); };
+export const dentroDaJanela = (cfg, agora) => { const { min } = agoraNoFuso(agora, cfg.fuso || FUSO); return min >= minutos(cfg.janela.ini) && min < minutos(cfg.janela.fim); };
 export function foraDoExpediente(cfg, agora) {
-  const { dia, min } = agoraNoFuso(agora);
+  const { dia, min } = agoraNoFuso(agora, cfg.fuso || FUSO);
   return !cfg.expediente.dias.includes(dia) || min < minutos(cfg.expediente.ini) || min >= minutos(cfg.expediente.fim);
 }
 const NOMES_DIA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -138,7 +151,7 @@ async function varsDoCompromisso(c, cfg) {
   const processo = c.processo_id ? (await linha('SELECT numero_cnj FROM processos WHERE id = $1', [c.processo_id]))?.numero_cnj : null;
   const online = c.modalidade === 'online';
   const vars = {
-    nome: primeiroNome(c.cliente_nome), escritorio, tipo: ROTULO_TIPO[c.tipo], quando: quandoTexto(c.inicio),
+    nome: primeiroNome(c.cliente_nome), escritorio, tipo: ROTULO_TIPO[c.tipo], quando: quandoTexto(c.inicio, undefined, cfg.fuso),
     com_quem: responsavel ? ` com ${responsavel}` : '',
     onde: c.modalidade === 'telefone' ? ', por telefone' : online ? (c.local ? ', on-line' : ', on-line (o link vai em seguida)') : c.local ? `, em ${c.local}` : '',
     do_processo: processo ? ` (processo ${processo})` : '', link: c.local || '(o escritório envia o link)', processo: processo || '',
@@ -189,21 +202,42 @@ export async function enviarProxima(contaId, { agora = new Date(), ignorarJanela
   if (!ignorarJanela && !dentroDaJanela(cfg, agora)) return null;
   const hoje = Number((await linha(`SELECT count(*) AS n FROM wa_fila WHERE situacao = 'enviada' AND enviada_em > now() - interval '24 hours' AND tipo <> 'resposta'`)).n);
   if (hoje >= cfg.limite_dia) return null;
-  const item = await linha(`SELECT * FROM wa_fila WHERE situacao = 'pendente' ORDER BY id LIMIT 1`);
-  if (!item) return null;
-  const cancelar = (motivo) => linha(`UPDATE wa_fila SET situacao = 'cancelada', erro = $2 WHERE id = $1 RETURNING *`, [item.id, motivo]);
-  if (item.compromisso_id) {
-    const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [item.compromisso_id]);
-    if (!c || c.situacao !== 'agendado') return cancelar('O compromisso mudou de situação.');
-    if (new Date(c.inicio) <= agora) return cancelar('O compromisso já passou.');
-    if (!c.whatsapp_autorizado || !c.cliente_ativo) return cancelar('O cliente não autoriza mais mensagens.');
-  }
-  const r = await enviarFn(contaId, item);
-  if (r.erro && r.desconectado) return { ...item, adiada: true }; // tenta de novo depois, sem gastar tentativa
-  return linha(`UPDATE wa_fila SET tentativas = tentativas + 1, mensagem_id = $2, erro = $3,
-      situacao = CASE WHEN $3::text IS NULL THEN 'enviada' WHEN tentativas + 1 >= 3 THEN 'erro' ELSE 'pendente' END,
-      enviada_em = CASE WHEN $3::text IS NULL THEN now() END
-    WHERE id = $1 RETURNING *`, [item.id, r.mensagem_id || null, r.erro || null]);
+  // a linha fica travada até o fim do envio: outra rodada (ou o "enviar agora") pula para a próxima
+  return transacao(async () => {
+    const item = await linha(`SELECT * FROM wa_fila WHERE situacao = 'pendente' ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED`);
+    if (!item) return null;
+    const cancelar = (motivo) => linha(`UPDATE wa_fila SET situacao = 'cancelada', erro = $2 WHERE id = $1 RETURNING *`, [item.id, motivo]);
+    // aviso de novidade do processo: o cliente ainda está vinculado, autoriza e tem a consulta liberada?
+    if (item.tipo === 'atualizacao') {
+      const dest = await avisoAindaVale(item, cfg);
+      if (!dest) return cancelar('O cliente não pode mais receber avisos deste processo.');
+      // telefone corrigido depois do aviso entrar na fila: vai para o número de agora, nunca para o antigo
+      const jid = jidDoTelefone(dest.telefone);
+      if (!jid) return cancelar('O cliente está sem telefone válido.');
+      if (jid !== item.jid) { await query('UPDATE wa_fila SET jid = $2 WHERE id = $1', [item.id, jid]); item.jid = jid; }
+    }
+    if (item.compromisso_id) {
+      // destinatário e texto conferidos AGORA (o compromisso pode ter mudado de cliente, local ou telefone)
+      const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [item.compromisso_id]);
+      if (!c || c.situacao !== 'agendado') return cancelar('O compromisso mudou de situação.');
+      if (new Date(c.inicio) <= agora) return cancelar('O compromisso já passou.');
+      if (c.cliente_id !== item.cliente_id) return cancelar('O compromisso mudou de cliente.');
+      if (!c.whatsapp_autorizado || !c.cliente_ativo) return cancelar('O cliente não autoriza mais mensagens.');
+      const jid = jidDoTelefone(c.telefone);
+      if (!jid) return cancelar('O cliente está sem telefone válido.');
+      const { texto: atual } = await textoDoLembrete(c, cfg);
+      if (jid !== item.jid || atual !== item.texto) {
+        await query('UPDATE wa_fila SET jid = $2, texto = $3 WHERE id = $1', [item.id, jid, atual]);
+        Object.assign(item, { jid, texto: atual });
+      }
+    }
+    const r = await enviarFn(contaId, item);
+    if (r.erro && r.desconectado) return { ...item, adiada: true }; // tenta de novo depois, sem gastar tentativa
+    return linha(`UPDATE wa_fila SET tentativas = tentativas + 1, mensagem_id = $2, erro = $3,
+        situacao = CASE WHEN $3::text IS NULL THEN 'enviada' WHEN tentativas + 1 >= 3 THEN 'erro' ELSE 'pendente' END,
+        enviada_em = CASE WHEN $3::text IS NULL THEN now() END
+      WHERE id = $1 RETURNING *`, [item.id, r.mensagem_id || null, r.erro || null]);
+  });
 }
 
 // ---------- resposta do cliente a um lembrete ----------
@@ -211,6 +245,7 @@ export function interpretarLembrete(t) {
   const s = semAcento(t).replace(/[^\w\s]/g, ' ').replace(/\s+/g, ' ').trim();
   if (/^(sair|parar|pare|stop|descadastrar|nao quero (mais )?receber)\b/.test(s)) return 'sair';
   // "sim, mas preciso remarcar" é remarcar: olha isso antes do "sim"
+  if (s.length > 60) return null; // mensagem longa é conversa, não resposta ao lembrete
   if (/^2$/.test(s) || /\b(remarc\w*|desmarc\w*|cancel\w*|nao (vou|posso|consigo)|imprevisto)\b/.test(s)) return 'remarcar';
   if (/^(1|sim|confirm\w*|ok|okay|pode confirmar|estarei la|vou sim|recebi)\b/.test(s) || String(t).trim() === '👍') return 'confirmou';
   return null;
@@ -245,11 +280,11 @@ export async function tratarRespostaLembrete(cliente, mensagem) {
 }
 
 // próximos compromissos do cliente, para "3 - meus compromissos"
-export async function agendaDoCliente(clienteId) {
+export async function agendaDoCliente(clienteId, fuso = FUSO) {
   const cs = await linhas(`SELECT * FROM compromissos WHERE cliente_id = $1 AND situacao IN ('agendado', 'confirmado', 'remarcar') AND inicio > now()
     ORDER BY inicio LIMIT 3`, [clienteId]);
   if (!cs.length) return 'Não encontrei compromisso marcado para você. Se quiser marcar um atendimento, responda 2 que a equipe fala com você.';
-  return `Seus próximos compromissos:\n${cs.map((c) => `• ${ROTULO_TIPO[c.tipo][0].toUpperCase()}${ROTULO_TIPO[c.tipo].slice(1)} ${quandoTexto(c.inicio)}${c.modalidade === 'online' ? ' (on-line)' : c.local ? ` – ${c.local}` : ''}${c.situacao === 'confirmado' ? ' ✅' : c.situacao === 'remarcar' ? ' (remarcação pedida)' : ''}`).join('\n')}`;
+  return `Seus próximos compromissos:\n${cs.map((c) => `• ${ROTULO_TIPO[c.tipo][0].toUpperCase()}${ROTULO_TIPO[c.tipo].slice(1)} ${quandoTexto(c.inicio, undefined, fuso)}${c.modalidade === 'online' ? ' (on-line)' : c.local ? ` – ${c.local}` : ''}${c.situacao === 'confirmado' ? ' ✅' : c.situacao === 'remarcar' ? ' (remarcação pedida)' : ''}`).join('\n')}`;
 }
 
 // processos que o cliente pode consultar pelo WhatsApp, conforme a configuração do escritório
@@ -263,7 +298,8 @@ export async function processosConsultaveis(clienteId, cfg) {
 // ---------- rotina ----------
 const proximoEnvio = new Map();
 export async function rodadaSecretaria({ agora = new Date(), semPausa = false, ignorarJanela = false } = {}) {
-  const contas = (await banco().query('SELECT conta_id FROM wa_conexoes c JOIN contas ct ON ct.id = c.conta_id WHERE ct.ativo')).rows;
+  // percorre os escritórios ativos (wa_conexoes tem RLS: consultada fora do contexto, falhava com o papel da aplicação)
+  const contas = (await banco().query('SELECT id AS conta_id FROM contas WHERE ativo ORDER BY id')).rows;
   const feitos = [];
   for (const { conta_id: id } of contas) {
     try {
@@ -284,7 +320,12 @@ export async function rodadaSecretaria({ agora = new Date(), semPausa = false, i
 let timer = null;
 export function iniciarSecretaria() {
   if (timer || process.env.MONITOR === '0') return;
-  timer = setInterval(() => rodadaSecretaria().catch((e) => console.error('Secretaria:', e.message)), 60000);
+  let rodando = false; // uma rodada por vez
+  timer = setInterval(() => {
+    if (rodando) return;
+    rodando = true;
+    rodadaSecretaria().catch((e) => console.error('Secretaria:', e.message)).finally(() => { rodando = false; });
+  }, 60000);
   timer.unref();
 }
 
@@ -315,7 +356,15 @@ async function corpoCompromisso(c, parcial) {
   return out;
 }
 
-const apresentarComp = (c) => ({ ...c, quando: quandoTexto(c.inicio) });
+const apresentarComp = (c, fuso) => ({ ...c, quando: quandoTexto(c.inicio, undefined, fuso) });
+const fusoDoEscritorio = async () => (await lerAjustes()).fuso;
+// data da query string: valor inválido é 400 (antes, new Date('x').toISOString() estourava RangeError e virava 500)
+function dataDoParametro(v, padrao, campo) {
+  if (!v) return padrao;
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) falha(400, `${campo} precisa ser uma data (ex.: 2026-12-10 ou 2026-12-10T14:30:00-03:00).`);
+  return d;
+}
 
 export async function rotasSecretaria(req, caminho, corpo, u, params) {
   const m = req.method;
@@ -325,31 +374,42 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
     if (m === 'PATCH') {
       if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório muda a configuração do WhatsApp.');
       const novo = validarConfig(corpo, await lerConfig());
-      await query(`INSERT INTO wa_conexoes (provedor, config) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET config = EXCLUDED.config, atualizado_em = now()`, [provedor(), JSON.stringify(novo)]);
+      const antes = await lerConfig();
+      const { fuso: _fuso, ...gravar } = novo; // o fuso vem dos Ajustes, não é gravado na config do WhatsApp
+      await query(`INSERT INTO wa_conexoes (provedor, config) VALUES ($1, $2) ON CONFLICT (conta_id) DO UPDATE SET config = EXCLUDED.config, atualizado_em = now()`, [provedor(), JSON.stringify(gravar)]);
+      // quem recebe informação de processo (consulta e aviso automático) é decisão sensível: fica na auditoria
+      const { registrarAuditoria } = await import('./auditoria.js');
+      const resumo = (c) => ({ consulta_processos: c.consulta_processos, atualizar_cliente: c.atualizar_cliente, janela: c.janela, limite_dia: c.limite_dia });
+      await registrarAuditoria({ usuario: u, acao: 'whatsapp.config', entidade: 'wa_conexao', antes: resumo(antes), depois: resumo(novo), req });
       return [200, { config: novo }];
     }
   }
   if (caminho === '/api/whatsapp/fila' && m === 'GET') {
     const lista = await linhas(`SELECT f.*, cl.nome AS cliente_nome FROM wa_fila f LEFT JOIN clientes cl ON cl.id = f.cliente_id ORDER BY f.id DESC LIMIT 100`);
-    return [200, { fila: lista.map((f) => (ehJuridico(u) || f.tipo !== 'resposta' ? f : { ...f, texto: '[resposta]' })) }];
+    // resposta e aviso de processo: só a equipe jurídica que vê todos os processos lê o texto (a mesma regra da caixa de entrada)
+    const leResumo = ehJuridico(u) && veTodosProcessos(u);
+    return [200, { fila: lista.map((f) => (f.tipo === 'atualizacao' && !leResumo ? { ...f, texto: '[aviso de processo ao cliente]', eventos: null }
+      : f.tipo === 'resposta' && !ehJuridico(u) ? { ...f, texto: '[resposta]' } : f)) }];
   }
   // "enviar agora" (teste): manda o que está na fila sem esperar a pausa nem o horário permitido
   if (caminho === '/api/whatsapp/fila/enviar' && m === 'POST') {
     if (process.env.NODE_ENV === 'production') falha(404, 'Rota não encontrada.');
+    if (u.papel !== 'dono') falha(403, 'Só o responsável pelo escritório dispara a fila.');
     const feitos = [];
     for (let i = 0; i < 20; i++) { const x = await enviarProxima(u.conta_id, { ignorarJanela: true }); if (!x || x.adiada) break; feitos.push(x); }
     return [200, { tratados: feitos }];
   }
 
   if (caminho === '/api/compromissos' && m === 'GET') {
-    const de = params.get('de') ? new Date(params.get('de')) : new Date(Date.now() - 86400000);
-    const ate = params.get('ate') ? new Date(params.get('ate')) : new Date(Date.now() + 60 * 86400000);
+    const de = dataDoParametro(params.get('de'), new Date(Date.now() - 86400000), 'de');
+    const ate = dataDoParametro(params.get('ate'), new Date(Date.now() + 60 * 86400000), 'ate');
     const cliente = inteiro(params.get('cliente'), { campo: 'cliente' });
     const lista = await linhas(`SELECT c.*, cl.nome AS cliente_nome, cl.whatsapp_autorizado, p.numero_cnj,
         (SELECT situacao FROM wa_fila f WHERE f.compromisso_id = c.id AND f.situacao <> 'cancelada' ORDER BY f.id DESC LIMIT 1) AS lembrete
       FROM compromissos c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN processos p ON p.id = c.processo_id
       WHERE c.inicio BETWEEN $1 AND $2 AND ($3::int IS NULL OR c.cliente_id = $3) ORDER BY c.inicio LIMIT 300`, [de.toISOString(), ate.toISOString(), cliente]);
-    return [200, { compromissos: lista.map(apresentarComp) }];
+    const fuso = await fusoDoEscritorio();
+    return [200, { compromissos: lista.map((c) => apresentarComp(c, fuso)) }];
   }
   if (caminho === '/api/compromissos' && m === 'POST') {
     const c = await corpoCompromisso(corpo, false);
@@ -360,7 +420,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
     const novo = await linha(`INSERT INTO compromissos (${k.join(', ')}) VALUES (${k.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`, k.map((x) => c[x]));
     // se já está dentro da antecedência, o lembrete entra na fila agora
     await enfileirarLembretes();
-    return [201, { compromisso: apresentarComp(novo) }];
+    return [201, { compromisso: apresentarComp(novo, await fusoDoEscritorio()) }];
   }
   if ((r = caminho.match(/^\/api\/compromissos\/(\d+)$/))) {
     const id = Number(r[1]);
@@ -368,7 +428,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
       const c = await linha(`${SELECT_COMP} WHERE c.id = $1`, [id]);
       if (!c) falha(404, 'Compromisso não encontrado.');
       const cfg = await lerConfig();
-      return [200, { compromisso: apresentarComp(c), previa_lembrete: (await textoDoLembrete(c, cfg)).texto,
+      return [200, { compromisso: apresentarComp(c, cfg.fuso), previa_lembrete: (await textoDoLembrete(c, cfg)).texto,
         fila: await linhas('SELECT id, tipo, situacao, erro, criado_em, enviada_em FROM wa_fila WHERE compromisso_id = $1 ORDER BY id', [id]) }];
     }
     if (m === 'PATCH') {
@@ -383,7 +443,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
         await query(`UPDATE compromissos SET situacao = 'agendado', confirmado_em = NULL, remarcar_em = NULL WHERE id = $1`, [id]);
         await enfileirarLembretes();
       }
-      return [200, { compromisso: apresentarComp(await linha('SELECT * FROM compromissos WHERE id = $1', [id])) }];
+      return [200, { compromisso: apresentarComp(await linha('SELECT * FROM compromissos WHERE id = $1', [id]), await fusoDoEscritorio()) }];
     }
   }
   if ((r = caminho.match(/^\/api\/compromissos\/(\d+)\/(confirmar|cancelar|realizado|reabrir|lembrete)$/)) && m === 'POST') {
@@ -405,7 +465,7 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
         remarcar_em = CASE WHEN $2 = 'agendado' THEN NULL ELSE remarcar_em END
       WHERE id = $1 RETURNING *`, [id, nova]);
     if (nova === 'cancelado') await query(`UPDATE wa_fila SET situacao = 'cancelada', erro = 'Compromisso cancelado.' WHERE compromisso_id = $1 AND situacao = 'pendente'`, [id]);
-    return [200, { compromisso: apresentarComp(novo), saiu_do_radar: true }];
+    return [200, { compromisso: apresentarComp(novo, await fusoDoEscritorio()), saiu_do_radar: true }];
   }
   return null;
 }

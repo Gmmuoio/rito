@@ -10,21 +10,20 @@ import {
   type ProcessoResumo,
   type ResumoHonorarios,
 } from '../lib/api';
-import { formatarDataCurta } from '../lib/format';
+import {
+  formatarCentavosInput,
+  formatarDataCurta,
+  parseReaisParaCentavos,
+  sugerirPagamentoCentavos,
+} from '../lib/format';
 
+import { Paginado } from '../ui/kit';
 function formatarReais(centavos: number): string {
   return (centavos / 100).toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
     maximumFractionDigits: centavos % 100 === 0 ? 0 : 2,
   });
-}
-
-function parseReaisParaCentavos(valorStr: string): number {
-  const limpo = valorStr.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
-  const num = Number(limpo);
-  if (!Number.isFinite(num) || num < 0) return 0;
-  return Math.round(num * 100);
 }
 
 const ROTULO_MODALIDADE: Record<Honorario['modalidade'], string> = {
@@ -66,6 +65,7 @@ export function PaginaHonorarios() {
   const [valorPgStr, setValorPgStr] = useState('');
   const [formaPg, setFormaPg] = useState<'pix' | 'transferencia' | 'boleto' | 'cartao' | 'dinheiro' | 'outro'>('pix');
   const [obsPg, setObsPg] = useState('');
+  const [erroModal, setErroModal] = useState<string | null>(null);
 
   async function carregar() {
     setCarregando(true);
@@ -93,9 +93,22 @@ export function PaginaHonorarios() {
 
   async function criarContrato(e: FormEvent) {
     e.preventDefault();
-    const centavos = parseReaisParaCentavos(valorStr);
-    if (!clienteId || !descricao.trim()) return;
+    if (!clienteId || !descricao.trim()) {
+      setErroModal('Selecione o cliente e informe a descrição.');
+      return;
+    }
+    const centavos =
+      modalidade === 'exito' && !valorStr.trim() ? 0 : parseReaisParaCentavos(valorStr);
+    if (centavos === null) {
+      setErroModal('Informe um valor válido em reais (ex.: 1500,50).');
+      return;
+    }
+    if (modalidade !== 'exito' && centavos <= 0) {
+      setErroModal('Para contrato fixo ou parcelado, informe um valor maior que zero.');
+      return;
+    }
     setSalvando(true);
+    setErroModal(null);
     setErro(null);
     try {
       await honorariosApi.criar({
@@ -115,7 +128,7 @@ export function PaginaHonorarios() {
       setAviso('Contrato de honorários registrado.');
       await carregar();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao criar contrato.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao criar contrato.');
     } finally {
       setSalvando(false);
     }
@@ -125,11 +138,16 @@ export function PaginaHonorarios() {
     e.preventDefault();
     if (!contratoPg) return;
     const centavos = parseReaisParaCentavos(valorPgStr);
-    if (centavos <= 0) {
-      setErro('Informe um valor pago maior que zero.');
+    if (centavos === null || centavos <= 0) {
+      setErroModal('Informe um valor pago maior que zero (ex.: 1500,50).');
+      return;
+    }
+    if (contratoPg.em_aberto_centavos > 0 && centavos > contratoPg.em_aberto_centavos) {
+      setErroModal(`O valor pago excede o saldo em aberto (${formatarReais(contratoPg.em_aberto_centavos)}).`);
       return;
     }
     setSalvando(true);
+    setErroModal(null);
     setErro(null);
     try {
       const res = await honorariosApi.registrarPagamento(contratoPg.id, {
@@ -147,7 +165,7 @@ export function PaginaHonorarios() {
       );
       await carregar();
     } catch (err) {
-      setErro(err instanceof ErroApi ? err.message : 'Erro ao registrar pagamento.');
+      setErroModal(err instanceof ErroApi ? err.message : 'Erro ao registrar pagamento.');
     } finally {
       setSalvando(false);
     }
@@ -166,7 +184,10 @@ export function PaginaHonorarios() {
         </div>
         <button
           type="button"
-          onClick={() => setModalNovo(true)}
+          onClick={() => {
+            setErroModal(null);
+            setModalNovo(true);
+          }}
           className="inline-flex items-center gap-1.5 rounded-full bg-[#e07a5f] hover:bg-[#c46247] text-white px-4 py-2 text-xs font-medium transition cursor-pointer shadow-xs"
         >
           <Plus className="w-3.5 h-3.5" />
@@ -192,7 +213,7 @@ export function PaginaHonorarios() {
 
       {/* Bento financeiro conectado na API */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 rounded-[26px] border border-black/[0.06] bg-gradient-to-br from-[#fef7dc] via-[#fffdf6] to-white p-6 flex flex-col justify-between min-h-[216px]">
+        <div className="lg:col-span-5 rounded-[26px] border border-black/[0.06] bg-white [html.tema-escuro_&]:bg-white/[0.035] p-6 flex flex-col justify-between min-h-[216px]">
           <div className="flex items-start justify-between">
             <div>
               <div className="text-sm font-semibold text-[#1c2026]">Recebido</div>
@@ -243,7 +264,7 @@ export function PaginaHonorarios() {
               </div>
               <div
                 style={{ height: `${Math.max(48, Math.round((resumo.percentual_recebido / 100) * 108))}px` }}
-                className="rounded-2xl bg-gradient-to-t from-emerald-500/20 to-emerald-500/5 border-t-2 border-emerald-500 flex items-end p-3 transition-all"
+                className="rounded-2xl bg-[var(--r-ok-tinta)] border-t-2 border-[var(--r-ok-texto)] flex items-end p-3 transition-all"
               >
                 <span className="text-xs font-semibold text-emerald-800 tabular-nums">
                   {formatarReais(resumo.recebido_centavos)} recebidos
@@ -254,7 +275,7 @@ export function PaginaHonorarios() {
               <div className="text-3xl font-semibold tabular-nums text-[#1c2026]">{pctAberto}%</div>
               <div
                 style={{ height: `${Math.max(48, Math.round((pctAberto / 100) * 108))}px` }}
-                className="rounded-2xl bg-gradient-to-t from-[#e07a5f]/25 to-[#e07a5f]/5 border-t-2 border-[#e07a5f] flex items-end p-3 transition-all"
+                className="rounded-2xl bg-[var(--r-sup-3)] border-t-2 border-[var(--r-tinta)] flex items-end p-3 transition-all"
               >
                 <span className="text-xs font-semibold text-[#9a4a33] tabular-nums">
                   {formatarReais(resumo.em_aberto_centavos)} em aberto
@@ -293,7 +314,7 @@ export function PaginaHonorarios() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05]">
-                {honorarios.map((h) => (
+                <Paginado itens={honorarios} rotulo="contratos" tabela>{(visHonorarios) => visHonorarios.map((h) => (
                   <tr key={h.id} className="hover:bg-[#faf9f7] transition">
                     <td className="py-3 pr-3">
                       <div className="font-semibold text-[#1c2026]">{h.cliente_nome}</div>
@@ -322,7 +343,7 @@ export function PaginaHonorarios() {
                               ? 'bg-red-100 text-red-700'
                               : h.situacao === 'cancelado'
                                 ? 'bg-neutral-100 text-neutral-500'
-                                : 'bg-[#dde9fb] text-[#28538e]'
+                                : 'bg-[var(--r-sup-3)] text-[var(--r-tinta)]'
                         }`}
                       >
                         {h.situacao === 'quitado'
@@ -339,9 +360,10 @@ export function PaginaHonorarios() {
                         <button
                           type="button"
                           onClick={() => {
+                            setErroModal(null);
                             setContratoPg(h);
                             setValorPgStr(
-                              String(Math.max(1, Math.round(h.em_aberto_centavos / Math.max(1, h.parcelas) / 100))),
+                              formatarCentavosInput(sugerirPagamentoCentavos(h.em_aberto_centavos, h.parcelas)),
                             );
                           }}
                           className="inline-flex items-center gap-1 rounded-full bg-[#1c2026] hover:bg-[#e07a5f] text-white px-3 py-1.5 text-xs font-medium transition cursor-pointer"
@@ -357,7 +379,7 @@ export function PaginaHonorarios() {
                       )}
                     </td>
                   </tr>
-                ))}
+                ))}</Paginado>
               </tbody>
             </table>
           </div>
@@ -375,6 +397,11 @@ export function PaginaHonorarios() {
               </button>
             </div>
             <form onSubmit={criarContrato} className="space-y-3.5">
+              {erroModal && (
+                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  {erroModal}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
@@ -434,7 +461,7 @@ export function PaginaHonorarios() {
                 <div>
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Valor combinado (R$)</label>
                   <input
-                    required
+                    required={modalidade !== 'exito'}
                     value={valorStr}
                     onChange={(e) => setValorStr(e.target.value)}
                     placeholder="8000,00"
@@ -518,6 +545,11 @@ export function PaginaHonorarios() {
               </button>
             </div>
             <form onSubmit={lancarPagamento} className="space-y-3.5">
+              {erroModal && (
+                <div role="alert" className="rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700">
+                  {erroModal}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-neutral-600 mb-1">Valor recebido (R$)</label>

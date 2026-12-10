@@ -35,14 +35,14 @@
      Deixe os objetos da foto do lado direito: o texto fica à esquerda. -->
 <header class="topo" id="topo">
   <picture class="topo-foto">
-    <source media="(max-width: 760px)" srcset="fotos/foto-1-celular.webp">
-    <img src="fotos/foto-1.webp" alt="" width="2400" height="1340" fetchpriority="high" decoding="async">
+    <source media="(max-width: 760px)" srcset="fotos/foto-1-celular.webp" data-foto="foto-1-celular">
+    <img data-foto="foto-1" src="fotos/foto-1.webp" alt="" width="2400" height="1340" fetchpriority="high" decoding="async">
   </picture>
   <div class="topo-conteudo">
     <!-- ✏️ ADAPTE: cidade e áreas, título e frase -->
     <p class="olho">Advocacia · <span data-cfg="cidade">Sua Cidade - UF</span></p>
-    <h1 class="topo-titulo">Advocacia<br>feita com<br><em>clareza</em></h1>
-    <p class="topo-frase">Família, trabalho, contratos e consumidor. Cada caso explicado sem rodeio, do primeiro contato à decisão.</p>
+    <h1 class="topo-titulo" data-cfg-titulo="topoTitulo">Advocacia<br>feita com<br><em>clareza</em></h1>
+    <p class="topo-frase" data-cfg="topoFrase">Família, trabalho, contratos e consumidor. Cada caso explicado sem rodeio, do primeiro contato à decisão.</p>
     <div class="topo-botoes">
       <a class="botao botao-grande" href="#contato">Marcar uma conversa</a>
       <a class="link-seta" href="#areas">Ver as áreas <span aria-hidden="true">↓</span></a>
@@ -72,7 +72,7 @@
     <!-- ✏️ ADAPTE: suas áreas. Cada <article> é um cartão: troque número, nome, texto e os assuntos (<li>). -->
     <div class="bento">
       <article class="cartao-area cartao-escuro grande revela">
-        <img class="cartao-foto" src="fotos/foto-2.webp" alt="" width="900" height="900" loading="lazy" decoding="async">
+        <img class="cartao-foto" data-foto="foto-2" src="fotos/foto-2.webp" alt="" width="900" height="900" loading="lazy" decoding="async">
         <div class="cartao-corpo">
           <span class="cartao-num">01</span>
           <h3>Família</h3>
@@ -89,7 +89,7 @@
         </div>
       </article>
       <article class="cartao-area cartao-foto-fundo revela">
-        <img class="cartao-foto" src="fotos/foto-3.webp" alt="" width="900" height="655" loading="lazy" decoding="async">
+        <img class="cartao-foto" data-foto="foto-3" src="fotos/foto-3.webp" alt="" width="900" height="655" loading="lazy" decoding="async">
         <div class="cartao-corpo">
           <span class="cartao-num">03</span>
           <h3>Contratos</h3>
@@ -103,7 +103,7 @@
           <p>Problemas com compras, serviços, bancos e planos de saúde. Primeiro a reclamação certa no lugar certo; a ação, se precisar.</p>
           <ul class="etiquetas"><li>Bancos</li><li>Planos de saúde</li><li>Compras</li><li>Serviços</li></ul>
         </div>
-        <img class="cartao-foto" src="fotos/foto-4.webp" alt="" width="900" height="1035" loading="lazy" decoding="async">
+        <img class="cartao-foto" data-foto="foto-4" src="fotos/foto-4.webp" alt="" width="900" height="1035" loading="lazy" decoding="async">
       </article>
     </div>
   </div>
@@ -119,8 +119,8 @@
   <div class="dentro quem-dentro">
     <div class="quem-fotos revela">
       <!-- ✏️ ADAPTE: sua foto (retrato vertical, ~1000×1250) e o alt -->
-      <img class="quem-retrato" src="fotos/foto-5.webp" alt="Retrato do advogado responsável pelo escritório" width="900" height="1125" loading="lazy" decoding="async">
-      <img class="quem-detalhe" src="fotos/foto-4.webp" alt="" width="900" height="1035" loading="lazy" decoding="async" data-mover data-y="-70">
+      <img class="quem-retrato" data-foto="foto-5" src="fotos/foto-5.webp" alt="Retrato do advogado responsável pelo escritório" width="900" height="1125" loading="lazy" decoding="async">
+      <img class="quem-detalhe" data-foto="foto-4" src="fotos/foto-4.webp" alt="" width="900" height="1035" loading="lazy" decoding="async" data-mover data-y="-70">
       <span class="quem-selo" data-mover data-y="40" data-giro="30" aria-hidden="true">
         <svg viewBox="0 0 100 100"><defs><path id="circulo2" d="M50,50 m-37,0 a37,37 0 1,1 74,0 a37,37 0 1,1 -74,0"/></defs><text><textPath href="#circulo2">desde 2010 · sua cidade · desde 2010 · sua cidade ·</textPath></text></svg>
         <b>⚖</b>
@@ -130,17 +130,17 @@
       <p class="olho revela">(02) Quem cuida do seu caso</p>
       <h2 id="quem-titulo" class="titulo revela">Uma pessoa, do<br>início ao fim</h2>
       <!-- ✏️ ADAPTE: sua apresentação. Fale de formação e de como trabalha; não prometa resultado (regra da OAB). -->
-      <p class="revela">Quem atende o primeiro contato é quem acompanha o processo. Você sabe com quem falar e recebe retorno sobre cada andamento.</p>
+      <p class="revela" data-cfg="apresentacao">Quem atende o primeiro contato é quem acompanha o processo. Você sabe com quem falar e recebe retorno sobre cada andamento.</p>
       <blockquote class="citacao revela">
-        <p>“Antes de falar em processo, eu preciso entender a sua história.”</p>
+        <p data-cfg-citacao="citacao">“Antes de falar em processo, eu preciso entender a sua história.”</p>
         <!-- ✏️ ADAPTE: seu nome e OAB -->
-        <footer>Dr. Nome Sobrenome <span>· <span data-cfg="oab">OAB/UF 000.000</span></span></footer>
+        <footer><span data-cfg="advogadoNome">Dr. Nome Sobrenome</span> <span>· <span data-cfg="oab">OAB/UF 000.000</span></span></footer>
       </blockquote>
       <!-- ✏️ ADAPTE: formação, especialização e forma de atendimento -->
       <dl class="fichas revela">
-        <div><dt>Formação</dt><dd>Direito, Universidade Exemplo</dd></div>
-        <div><dt>Especialização</dt><dd>Direito Civil e de Família</dd></div>
-        <div><dt>Atendimento</dt><dd>Presencial e por vídeo</dd></div>
+        <div><dt>Formação</dt><dd data-cfg="formacao">Direito, Universidade Exemplo</dd></div>
+        <div><dt>Especialização</dt><dd data-cfg="especializacao">Direito Civil e de Família</dd></div>
+        <div><dt>Atendimento</dt><dd data-cfg="atendimentoForma">Presencial e por vídeo</dd></div>
       </dl>
     </div>
   </div>
@@ -159,7 +159,7 @@
         <span class="palco-dica" aria-hidden="true">Role para ver <i>→</i></span>
       </div>
       <article class="passo">
-        <div class="passo-foto"><img src="fotos/foto-6.webp" alt="" width="1800" height="1200" loading="lazy" decoding="async"></div>
+        <div class="passo-foto"><img data-foto="foto-6" src="fotos/foto-6.webp" alt="" width="1800" height="1200" loading="lazy" decoding="async"></div>
         <div class="passo-texto">
           <span class="passo-num">01</span>
           <h3>Conversa</h3>
@@ -168,7 +168,7 @@
         </div>
       </article>
       <article class="passo">
-        <div class="passo-foto"><img src="fotos/foto-2.webp" alt="" width="900" height="900" loading="lazy" decoding="async"></div>
+        <div class="passo-foto"><img data-foto="foto-2" src="fotos/foto-2.webp" alt="" width="900" height="900" loading="lazy" decoding="async"></div>
         <div class="passo-texto">
           <span class="passo-num">02</span>
           <h3>Análise</h3>
@@ -177,7 +177,7 @@
         </div>
       </article>
       <article class="passo">
-        <div class="passo-foto"><img src="fotos/foto-3.webp" alt="" width="900" height="655" loading="lazy" decoding="async"></div>
+        <div class="passo-foto"><img data-foto="foto-3" src="fotos/foto-3.webp" alt="" width="900" height="655" loading="lazy" decoding="async"></div>
         <div class="passo-texto">
           <span class="passo-num">03</span>
           <h3>Orientação</h3>
@@ -197,13 +197,13 @@
       <p class="olho revela">(04) Dúvidas</p>
       <h2 id="duvidas-titulo" class="titulo revela">Antes da<br>primeira conversa</h2>
       <div class="ajuda revela">
-        <img src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async">
+        <img data-foto="foto-7" src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async">
         <p><b>Não achou a sua?</b>Mande a pergunta pelo WhatsApp ou pelo formulário abaixo. A resposta vem de quem vai cuidar do caso.</p>
         <a class="botao botao-claro" data-cfg-wa="Olá, tenho uma dúvida." href="https://wa.me/5500000000000?text=Ol%C3%A1%2C%20tenho%20uma%20d%C3%BAvida." target="_blank" rel="noopener">Perguntar no WhatsApp</a>
       </div>
     </aside>
     <!-- ✏️ ADAPTE: perguntas e respostas. Copie um <details> inteiro para criar mais uma. -->
-    <div class="duvidas-lista">
+    <div class="duvidas-lista" data-cfg-duvidas>
       <details class="revela" open><summary><span>01</span>Como falo com o escritório?</summary><p>Pelo formulário abaixo ou pelo WhatsApp: conte brevemente a situação e escolha o melhor canal para retorno. Também dá para ligar ou mandar e-mail.</p></details>
       <details class="revela"><summary><span>02</span>Preciso levar algum documento?</summary><p>Leve o que tiver sobre o caso: contratos, mensagens, comprovantes, decisões. Se faltar algo, você recebe a lista do que buscar.</p></details>
       <details class="revela"><summary><span>03</span>Onde fica o escritório?</summary><p><span data-cfg="enderecoLinha1">Rua Exemplo, 100, Centro</span>, <span data-cfg="enderecoLinha2">Sua Cidade - UF</span>. <a href="https://www.google.com/maps" target="_blank" rel="noopener">Ver no mapa</a></p></details>
@@ -218,7 +218,7 @@
 <section class="contato" id="contato" aria-labelledby="contato-titulo">
   <div class="dentro">
     <div class="contato-painel">
-      <img class="contato-estatua" src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async" data-mover data-y="-80">
+      <img class="contato-estatua" data-foto="foto-7" src="fotos/foto-7.webp" alt="" width="1100" height="1210" loading="lazy" decoding="async" data-mover data-y="-80">
       <div class="contato-grade">
         <div class="contato-texto">
           <p class="olho">(05) Contato</p>
@@ -237,7 +237,7 @@
         </div>
 
         <!-- Formulário conectado a POST /api/publico/contato/:contaId (issue #17) -->
-        <form class="contato-form" id="form-contato" novalidate>
+        <form class="contato-form" id="form-contato" method="post" novalidate>
           <h3>Enviar mensagem</h3>
           <p class="contato-form-nota">Não informe CPF ou dados sigilosos aqui. Basta o essencial para retornarmos.</p>
 

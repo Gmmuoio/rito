@@ -10,10 +10,12 @@ import { hoje } from './datas.js';
 import { registrarAuditoria } from './auditoria.js';
 import { arredondarMinutos, permissoesDe, resolverValorHora, unidadeMinutos } from './rotas-cobranca.js';
 
+const MAX_TOTAIS = 20000; // linhas lidas para somar os totais (a lista devolve só a primeira página)
+
 const SITUACOES = ['aberto', 'aprovado', 'glosado', 'faturado'];
 const AGRUPAR = { cliente: 'k.cliente_id', caso: 'a.caso_id', usuario: 'a.usuario_id' };
 
-async function escopoDe(u) {
+export async function escopoDe(u) {
   const p = await permissoesDe(u);
   return {
     verTodos: p.has('aprovar_horas_todos') || p.has('faturar'),
@@ -52,7 +54,7 @@ const COBRADOS_SQL = "(CASE WHEN a.situacao = 'glosado' THEN 0 ELSE COALESCE(a.m
 export const minutosCobrados = (a) => (a.situacao === 'glosado' ? 0 : (a.minutos_faturados ?? a.minutos));
 
 // filtro de visibilidade (além da RLS): $1 é sempre o id de quem pergunta
-function filtroEscopo(esc) {
+export function filtroEscopo(esc) {
   if (esc.verTodos) return '$1::int IS NOT NULL'; // sempre verdadeiro, mas mantém o $1 na consulta
   if (esc.verResponsavel) return '(a.usuario_id = $1 OR k.responsavel_id = $1)';
   return 'a.usuario_id = $1';
@@ -61,17 +63,27 @@ function filtroEscopo(esc) {
 const valorTotal = (minutos, valorHora) => (valorHora == null ? null : Math.round((minutos * valorHora) / 60));
 
 const SELECT_APONTAMENTO = `SELECT a.*, k.titulo AS caso_titulo, k.cliente_id, c.nome AS cliente_nome, k.responsavel_id AS caso_responsavel_id,
-    p.numero_cnj, us.nome AS usuario_nome
+    p.numero_cnj, us.nome AS usuario_nome, ta.nome AS tipo_atividade_nome
   FROM apontamentos a
   JOIN casos k ON k.id = a.caso_id
   JOIN clientes c ON c.id = k.cliente_id
   JOIN usuarios us ON us.id = a.usuario_id
-  LEFT JOIN processos p ON p.id = a.processo_id`;
+  LEFT JOIN processos p ON p.id = a.processo_id
+  LEFT JOIN tipos_atividade ta ON ta.id = a.tipo_atividade_id`;
+
+// tipo de atividade é opcional; quando vem, precisa existir e estar ativo (inativo só fica onde já estava)
+async function tipoAtividade(v, atual = null) {
+  const id = inteiro(v, { campo: 'o tipo de atividade' });
+  if (!id || id === atual) return id;
+  if (!(await linha('SELECT 1 FROM tipos_atividade WHERE id = $1 AND ativo', [id]))) falha(400, 'Tipo de atividade não encontrado ou desativado.');
+  return id;
+}
 
 function formatar(a, esc) {
   const base = {
     id: a.id, caso_id: a.caso_id, caso_titulo: a.caso_titulo, cliente_id: a.cliente_id, cliente_nome: a.cliente_nome,
     processo_id: a.processo_id, numero_cnj: a.numero_cnj || null, usuario_id: a.usuario_id, usuario_nome: a.usuario_nome,
+    tipo_atividade_id: a.tipo_atividade_id ?? null, tipo_atividade_nome: a.tipo_atividade_nome ?? null,
     data: a.data, minutos: a.minutos, minutos_cobrados: minutosCobrados(a), descricao: a.descricao, faturavel: a.faturavel, situacao: a.situacao,
     revisao_motivo: a.revisao_motivo, revisado_por: a.revisado_por, revisado_em: a.revisado_em, fatura_id: a.fatura_id,
     criado_em: a.criado_em, atualizado_em: a.atualizado_em,
@@ -82,13 +94,13 @@ function formatar(a, esc) {
 
 const resumoAuditoria = (a) => ({ apontamento_id: a.id, caso_id: a.caso_id, processo_id: a.processo_id, usuario_id: a.usuario_id, data: a.data, minutos: a.minutos, minutos_faturados: a.minutos_faturados ?? null, faturavel: a.faturavel, situacao: a.situacao, valor_hora_centavos: a.valor_hora_centavos, fatura_id: a.fatura_id ?? null });
 
-async function casoAtivo(id) {
+export async function casoAtivo(id) {
   const k = await linha('SELECT id, situacao, responsavel_id FROM casos WHERE id = $1', [id]);
   if (!k) falha(400, 'Caso não encontrado.');
-  if (k.situacao !== 'ativo') falha(400, 'Caso encerrado não recebe lançamento de horas.');
+  if (k.situacao !== 'ativo') falha(400, 'Caso encerrado não recebe lançamentos.');
   return k;
 }
-async function processoDoCaso(processoId, casoId) {
+export async function processoDoCaso(processoId, casoId) {
   if (!processoId) return null;
   const p = await linha('SELECT id, caso_id FROM processos WHERE id = $1', [processoId]); // RLS: só processos visíveis
   if (!p) falha(400, 'Processo não encontrado.');
@@ -155,14 +167,18 @@ export async function rotasApontamentos(req, caminho, corpo, u, params) {
   if (caminho === '/api/apontamentos' && m === 'GET') {
     const esc = await escopoDe(u);
     const { vals, where } = filtrosLista(params, esc, u);
-    const rows = await linhas(`${SELECT_APONTAMENTO} WHERE ${where} ORDER BY a.data DESC, a.id DESC LIMIT 500`, vals);
-    const lista = rows.map((a) => formatar(a, esc));
+    // Totais sobre TODAS as linhas do filtro (até MAX_TOTAIS), não só sobre a página da lista: antes o resumo era a soma
+    // das primeiras N linhas e ficava menor que o real, sem aviso, quando o escritório passava do limite.
+    const rows = await linhas(`${SELECT_APONTAMENTO} WHERE ${where} ORDER BY a.data DESC, a.id DESC LIMIT ${MAX_TOTAIS + 1}`, vals);
+    const todos = rows.slice(0, MAX_TOTAIS).map((a) => formatar(a, esc));
     const totais = {
-      minutos: lista.reduce((s, a) => s + a.minutos, 0),
-      minutos_faturaveis: lista.filter((a) => a.faturavel).reduce((s, a) => s + a.minutos_cobrados, 0),
+      minutos: todos.reduce((s, a) => s + a.minutos, 0),
+      minutos_faturaveis: todos.filter((a) => a.faturavel).reduce((s, a) => s + a.minutos_cobrados, 0),
+      quantidade: todos.length,
+      truncado: rows.length > MAX_TOTAIS,
     };
-    if (esc.verValores) totais.valor_centavos = lista.reduce((s, a) => s + (a.valor_centavos || 0), 0);
-    return [200, { apontamentos: lista, totais }];
+    if (esc.verValores) totais.valor_centavos = todos.reduce((s, a) => s + (a.valor_centavos || 0), 0);
+    return [200, { apontamentos: todos.slice(0, 500), totais }];
   }
 
   if (caminho === '/api/apontamentos' && m === 'POST') {
@@ -181,11 +197,12 @@ export async function rotasApontamentos(req, caminho, corpo, u, params) {
     const minutos = arredondarMinutos(inteiro(corpo.minutos, { campo: 'o tempo (minutos)', min: 1, max: 1440, obrigatorio: true }), await unidadeMinutos(casoId));
     const descricao = texto(corpo.descricao, { campo: 'a descrição da atividade', max: 2000, obrigatorio: true });
     const faturavel = corpo.faturavel === undefined ? await faturavelPadrao(casoId) : corpo.faturavel === true;
+    const tipoId = await tipoAtividade(corpo.tipo_atividade_id);
     const valor = await resolverValorHora(casoId, usuarioId, dia);
     const novo = await linha(
-      `INSERT INTO apontamentos (caso_id, processo_id, usuario_id, data, minutos, descricao, faturavel, valor_hora_centavos, valor_origem, criado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-      [casoId, processoId, usuarioId, dia, minutos, descricao, faturavel, valor.valor_hora_centavos, valor.origem, u.id],
+      `INSERT INTO apontamentos (caso_id, processo_id, usuario_id, data, minutos, descricao, faturavel, valor_hora_centavos, valor_origem, criado_por, tipo_atividade_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [casoId, processoId, usuarioId, dia, minutos, descricao, faturavel, valor.valor_hora_centavos, valor.origem, u.id, tipoId],
     );
     const a = await linha(`${SELECT_APONTAMENTO} WHERE a.id = $1`, [novo.id]);
     await registrarAuditoria({ usuario: u, acao: 'apontamento.criar', entidade: 'apontamento', entidadeId: a.id, depois: resumoAuditoria(a), req });
@@ -297,6 +314,7 @@ export async function rotasApontamentos(req, caminho, corpo, u, params) {
       if (corpo.minutos !== undefined) definir('minutos', arredondarMinutos(inteiro(corpo.minutos, { campo: 'o tempo (minutos)', min: 1, max: 1440, obrigatorio: true }), await unidadeMinutos(atual.caso_id)));
       if (corpo.descricao !== undefined) definir('descricao', texto(corpo.descricao, { campo: 'a descrição da atividade', max: 2000, obrigatorio: true }));
       if (corpo.faturavel !== undefined) definir('faturavel', corpo.faturavel === true);
+      if (corpo.tipo_atividade_id !== undefined) definir('tipo_atividade_id', await tipoAtividade(corpo.tipo_atividade_id, atual.tipo_atividade_id));
       if (corpo.data !== undefined) {
         const dia = data(corpo.data, { campo: 'data', obrigatorio: true });
         if (dia > hoje()) falha(400, 'Não dá para lançar horas no futuro.');

@@ -24,8 +24,9 @@ export function agruparPorProcesso(itens, termo) {
     const data = String(i.data_disponibilizacao || '').slice(0, 10);
     const dest = (i.destinatarios || []).find((d) => semAcento(d.nome) === alvo) || (i.destinatarios || []).find((d) => semAcento(d.nome).includes(alvo));
     const a = porProcesso.get(numero) || { numero_limpo: numero, numero_cnj: i.numeroprocessocommascara || formatarCnj(numero), sigla_tribunal: i.siglaTribunal || null,
-      polo: null, primeira_data: data, ultima_data: data, publicacoes: 0, tipo_documento: null };
+      polo: null, primeira_data: data, ultima_data: data, publicacoes: 0, tipo_documento: null, datas: [] };
     a.publicacoes++;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(data)) a.datas.push(data);
     if (data < a.primeira_data) a.primeira_data = data;
     if (data >= a.ultima_data) { a.ultima_data = data; a.tipo_documento = i.tipoDocumento || a.tipo_documento; }
     if (dest?.polo && !a.polo) a.polo = dest.polo;
@@ -59,25 +60,27 @@ export async function consultarTermo(contaId, termoId, { fetchFn, manual = false
         ON CONFLICT (conta_id, termo_id, numero_limpo) DO UPDATE SET
           ultima_data = GREATEST(termo_aparicoes.ultima_data, EXCLUDED.ultima_data),
           primeira_data = LEAST(termo_aparicoes.primeira_data, EXCLUDED.primeira_data),
-          publicacoes = termo_aparicoes.publicacoes + EXCLUDED.publicacoes,
+          -- a janela de cada consulta repete o último dia já visto: somar tudo inflava a contagem a cada rodada. Soma só
+          -- as publicações depois da última data já contada (e nunca fica abaixo do que esta consulta viu sozinha)
+          publicacoes = GREATEST(EXCLUDED.publicacoes, termo_aparicoes.publicacoes
+            + (SELECT count(*)::int FROM unnest($11::date[]) AS x(d) WHERE x.d > termo_aparicoes.ultima_data)),
           tipo_documento = COALESCE(EXCLUDED.tipo_documento, termo_aparicoes.tipo_documento),
           polo = COALESCE(termo_aparicoes.polo, EXCLUDED.polo),
           processo_id = COALESCE(termo_aparicoes.processo_id, EXCLUDED.processo_id)
         RETURNING id, (xmax = 0) AS nova, processo_id`,
-      [t.id, g.numero_limpo, g.numero_cnj, g.sigla_tribunal, g.polo, g.primeira_data, g.ultima_data, g.publicacoes, g.tipo_documento, proc?.id ?? null]);
+      [t.id, g.numero_limpo, g.numero_cnj, g.sigla_tribunal, g.polo, g.primeira_data, g.ultima_data, g.publicacoes, g.tipo_documento, proc?.id ?? null, g.datas]);
       if (a.nova && !a.processo_id) {
         novos++;
         await emitir('cliente.novo_processo', { aparicao_id: a.id, cliente_id: t.cliente_id, numero_cnj: g.numero_cnj, tribunal: g.sigla_tribunal,
           polo: g.polo === 'P' ? 'passivo' : g.polo === 'A' ? 'ativo' : null, primeira_publicacao: g.primeira_data });
       }
     }
+    // veio em parte: o cursor vai só até o último dia percorrido sem buraco (r.ate), nunca para trás; antes ficava
+    // parado e a próxima consulta repetia o mesmo período para sempre
     await query(`UPDATE termos_monitorados SET consultado_em = now(), falhas_seguidas = 0, ultimo_erro = $3,
-        ultima_data = CASE WHEN $4 THEN $2::date ELSE ultima_data END, proxima_consulta = now() + make_interval(hours => $5) WHERE id = $1`,
-    [t.id, hoje, r.completo ? null : 'Muitas publicações de uma vez: parte será buscada na próxima consulta.', r.completo, HORAS_ENTRE]);
+        ultima_data = CASE WHEN $4 THEN $2::date ELSE GREATEST(ultima_data, $6::date) END, proxima_consulta = now() + make_interval(hours => $5) WHERE id = $1`,
+    [t.id, hoje, r.completo ? null : 'Muitas publicações de uma vez: parte será buscada na próxima consulta.', r.completo, HORAS_ENTRE, r.ate ?? null]);
     return { ok: true, processos: grupos.length, novos };
   });
 }
 
-// devidas para a rotina do DJEN (src/intimacoes.js)
-export const termosDevidos = (limite) => linhas(`SELECT 'termo' AS tipo, id, proxima_consulta AS quando FROM termos_monitorados
-  WHERE ativo AND proxima_consulta <= now() ORDER BY proxima_consulta LIMIT $1`, [limite]);

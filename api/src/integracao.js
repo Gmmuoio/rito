@@ -11,7 +11,7 @@
 // A chave dá acesso só a essas rotas e só ao escritório dela. Fica guardada como SHA-256; dá para revogar.
 import crypto from 'node:crypto';
 import { banco, comConta, linha, linhas, query } from './db.js';
-import { falha, texto, inteiro } from './http.js';
+import { falha, texto } from './http.js';
 import { jidDoTelefone, numeroDoJid, soDigitos } from './whatsapp.js';
 import { receber } from './atendimento.js';
 
@@ -60,8 +60,22 @@ async function contaDaChave(req) {
 
 const apresentarSaida = (s) => ({ id: s.id, jid: s.jid, telefone: numeroDoJid(s.jid), texto: s.texto, criado_em: s.criado_em });
 
+// a saída falhou de vez: a mensagem na conversa e o lembrete da fila (marcado "enviada" quando entrou na saída) deixam
+// de parecer enviados (a caixa de entrada mostra o erro; o "1/2" do cliente não responde a lembrete que não chegou)
+async function propagarErro(mensagemIds, erro) {
+  const ids = mensagemIds.filter(Boolean);
+  if (!ids.length) return;
+  await query('UPDATE wa_mensagens SET erro = $2 WHERE id = ANY($1::int[]) AND erro IS NULL', [ids, erro]);
+  await query(`UPDATE wa_fila SET situacao = 'erro', erro = $2, enviada_em = NULL WHERE mensagem_id = ANY($1::int[]) AND situacao = 'enviada'`, [ids, erro]);
+}
+
 // pega da fila o que está para enviar (e marca como entregue ao painel; volta se não confirmar em 2 min)
 async function pegarSaida(limite, desdeId = null) {
+  // sem confirmação depois de 5 entregas ou 12 h na fila: desiste (o cliente não recebe a mesma mensagem para sempre,
+  // nem um lembrete de "hoje às 14h" dias depois)
+  const vencidas = await linhas(`UPDATE wa_saida SET situacao = 'erro', erro = 'Sem confirmação do painel.'
+    WHERE situacao = 'pendente' AND (tentativas >= 5 OR criado_em < now() - interval '12 hours') RETURNING mensagem_id`);
+  await propagarErro(vencidas.map((v) => v.mensagem_id), 'Sem confirmação do painel.');
   return linhas(`UPDATE wa_saida SET entregue_em = now(), tentativas = tentativas + 1 WHERE id IN (
       SELECT id FROM wa_saida WHERE situacao = 'pendente' AND (entregue_em IS NULL OR entregue_em < now() - make_interval(secs => $2))
         AND ($3::int IS NULL OR id > $3) ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED)
@@ -108,6 +122,7 @@ export async function rotasIntegracao(req, caminho, corpo) {
         ok ? null : texto(corpo.erro, { campo: 'o erro', max: 300 }) || 'Falha no envio pelo painel.']);
       if (!s) falha(404, 'Mensagem não encontrada na fila (ou já confirmada).');
       if (s.mensagem_id) await query('UPDATE wa_mensagens SET wa_id = COALESCE($2, wa_id), erro = $3 WHERE id = $1', [s.mensagem_id, s.wa_id, s.erro]);
+      if (s.situacao === 'erro') await propagarErro([s.mensagem_id], s.erro);
       return [200, { ok: true, situacao: s.situacao }];
     }
     return null;

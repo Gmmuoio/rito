@@ -53,7 +53,7 @@
   pre { background: #0b0d12; border: 1px solid var(--borda); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 360px; overflow: auto; font-size: 12px; margin: 6px 0 0; }
   #log { max-height: 240px; overflow: auto; font: 12px ui-monospace, Consolas, monospace; }
   #log div { padding: 2px 0; border-top: 1px dashed #20242e; }
-  .s2 { color: var(--ok); } .s4, .s5 { color: var(--critica); }
+  .s2 { color: var(--ok); } .s3 { color: var(--media); } .s4, .s5 { color: var(--critica); }
   .vazio { color: var(--fraco); padding: 10px 0; }
   #entrar { max-width: 420px; margin: 60px auto; }
   #entrar input { width: 100%; margin: 4px 0; }
@@ -80,6 +80,8 @@
   <span id="quem" class="tag oculto"></span>
   <div class="espaco"></div>
   <label class="aviso"><input type="checkbox" id="auto" checked> atualizar a cada 10 s</label>
+  <a href="/editor" class="tag" style="text-decoration:none;color:var(--acento)">Peças (editor)</a>
+  <a href="/whatsapp" class="tag" style="text-decoration:none;color:var(--acento)">WhatsApp</a>
   <button id="sair" class="oculto">Sair</button>
 </header>
 
@@ -87,8 +89,8 @@
 <section id="entrar" class="caixa oculto">
   <h2>Entrar</h2>
   <form id="f-entrar">
-    <input name="email" type="email" placeholder="e-mail" required>
-    <input name="senha" type="password" placeholder="senha" required>
+    <input name="email" type="text" autocomplete="username" placeholder="e-mail ou usuário" required>
+    <input name="senha" type="password" autocomplete="current-password" placeholder="senha" required>
     <button class="primario">Entrar</button>
   </form>
   <h3>ou criar um escritório de teste</h3>
@@ -123,6 +125,7 @@
         <button data-aba="whatsapp">WhatsApp</button>
         <button data-aba="agenda">Agenda</button>
         <button data-aba="equipe">Equipe</button>
+        <button data-aba="coletor">Token / Coletor</button>
         <button data-aba="cadastros">Cadastros rápidos</button>
         <button data-aba="prazo">Calcular prazo</button>
         <button data-aba="livre">Chamada livre</button>
@@ -196,6 +199,51 @@
         </form>
         <p class="aviso">Só o responsável cadastra. Estagiário começa vendo só os processos que você liberar. Quem foi desativado perde o acesso na hora.</p>
         <div id="equipe"></div>
+      </div>
+
+      <div data-painel="coletor" class="oculto">
+        <h3>Direto no site (sem baixar nada)</h3>
+        <p class="aviso">Cadastre a sua credencial do PJe de cada tribunal: CPF + <b>senha do PJe</b> (a do login com CPF no PJe) e/ou o certificado <b>A1</b> (.pfx). Fica cifrada e só você usa. Depois é só apertar Testar ou Coletar.</p>
+        <p class="aviso"><b>Token A3 (USB)?</b> O PIN do token <b>não</b> é a senha do PJe e não funciona aqui: use a seção "Token A3" mais abaixo (Rito Coletor). Só tribunais que usam PJe têm esse acesso; e-SAJ, eproc e Projudi não.</p>
+        <form class="linha" id="f-col-cred">
+          <input name="tribunal" placeholder="tribunal (ex.: tjmt)" size="10" required list="col-lista-tribunais" title="índice do tribunal, como tjmt, trt2, trf1">
+          <input name="endpoint" placeholder="endereço do MNI do tribunal (https://…jus.br/…)" size="40" required title="peça ao tribunal o endereço do serviço de intercomunicação (MNI) do PJe">
+          <input name="cpf" placeholder="CPF" size="14" required>
+          <input name="senha" type="password" placeholder="senha do PJe (não é o PIN)" size="18" autocomplete="new-password">
+          <datalist id="col-lista-tribunais"></datalist>
+          <input name="pfx" type="file" accept=".pfx,.p12" title="certificado A1 (.pfx), opcional">
+          <input name="pfx_senha" type="password" placeholder="senha do A1" size="10" autocomplete="new-password">
+          <button>Salvar</button>
+        </form>
+        <div id="col-creds"></div>
+        <div style="display:flex;gap:8px;margin:12px 0 6px">
+          <button class="primario" id="col-testar">Testar</button>
+          <button class="primario" id="col-coletar">Coletar agora</button>
+          <button id="col-cancelar" class="oculto">Cancelar</button>
+        </div>
+        <div id="col-andamento" class="meta"></div>
+        <h3>Registro (log) <button id="col-atualizar-log">atualizar</button></h3>
+        <div id="col-log" class="tabela"></div>
+        <h3>Validações salvas</h3>
+        <p class="aviso">Cada teste e cada coleta gera um relatório completo, salvo sozinho ao terminar (certificado sem a chave, cada processo, cada linha do registro e o detalhe técnico dos erros, com CPF/CNPJ mascarados). Baixe para conferir ou mandar a quem está ajudando a validar.</p>
+        <div id="col-validacoes" class="tabela"></div>
+        <details style="margin-top:14px"><summary class="aviso">Token A3 (USB): precisa do Rito Coletor no computador do token</summary>
+          <p class="aviso">A chave do token A3 não sai do dispositivo, então o navegador não consegue usá-la para falar com o PJe. Para ele, o <b>Rito Coletor</b> roda no computador do token e o Rito usa ele quando estiver aberto (os mesmos botões Testar e Coletar).</p>
+          <div class="linha" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button id="col-baixar">1. Baixar o Rito Coletor</button>
+            <button id="col-parear">2. Parear este computador</button>
+            <span class="aviso">3. Plugue o token e abra o arquivo baixado.</span>
+          </div>
+          <div id="col-maquinas"></div>
+          <h3>Endereço do MNI para o token</h3>
+          <form class="linha" id="f-col-tribunal">
+            <input name="tribunal" placeholder="tjmt" size="6" required>
+            <input name="endpoint" placeholder="https://pje.tjmt.jus.br/pje/intercomunicacao" size="44" required>
+            <input name="cpf" placeholder="CPF (vazio = do certificado)" size="20">
+            <button>Salvar</button>
+          </form>
+          <div id="col-tribunais"></div>
+        </details>
       </div>
 
       <div data-painel="agenda" class="oculto">
@@ -408,6 +456,8 @@ async function abrirProcesso(id) {
       ` ${c.nome} (${c.polo})`, c.whatsapp_autorizado ? '' : el('span', { class: 'meta' }, ' · não autorizou lembretes')))),
     el('div', { class: 'linha', style: 'display:flex;gap:6px;align-items:center;margin-top:4px' }, 'Ligar cliente:', selCli, el('label', { class: 'aviso' }, consulta, ' pode consultar pelo WhatsApp'),
       el('button', { onclick: async () => { await agir('POST', `/api/processos/${id}/clientes`, { cliente_id: Number(selCli.value), whatsapp_consulta: consulta.checked }, { mostrar: false }); abrirProcesso(id); } }, 'Ligar')));
+  const blocoMni = el('div', { style: 'margin:8px 0;padding:8px;border:1px solid var(--borda);border-radius:8px' }, el('div', { class: 'meta' }, 'PJe pelo MNI (credencial sua, com o certificado A1):'));
+  desenharMni(blocoMni, id, p.dados?.processo?.tribunal);
   const blocoAcesso = el('div', { style: 'margin:6px 0' }, el('div', { class: 'meta' }, 'Quem vê este processo:'));
   api('GET', `/api/processos/${id}/acessos`).then((a) => {
     const MOT = { responsavel: 'responsável', todos: 'vê todos', selecao: 'liberado pelo responsável', compartilhado: 'compartilhado' };
@@ -420,7 +470,7 @@ async function abrirProcesso(id) {
     blocoAcesso.append(el('div', { class: 'linha', style: 'display:flex;gap:6px;align-items:center;margin-top:4px' }, 'Compartilhar com', sel, msg,
       el('button', { onclick: async () => { const r = await agir('POST', `/api/processos/${id}/compartilhar`, { usuario_id: Number(sel.value), mensagem: msg.value || undefined }, { mostrar: false }); if (!r.ok) alert(r.dados?.erro); abrirProcesso(id); } }, 'Compartilhar')));
   });
-  detalhe(`Processo ${p.dados?.processo?.numero_cnj || id} · ${movs.length} movimentações`, p.dados, el('div', {}, botaoResumo, blocoClientes, blocoAcesso, movs.length ? tabela : el('div', { class: 'vazio' }, 'Sem movimentações do DataJud (ainda).')));
+  detalhe(`Processo ${p.dados?.processo?.numero_cnj || id} · ${movs.length} movimentações`, p.dados, el('div', {}, botaoResumo, blocoClientes, blocoMni, blocoAcesso, movs.length ? tabela : el('div', { class: 'vazio' }, 'Sem movimentações do DataJud (ainda).')));
 }
 $('#f-processo').onsubmit = async (e) => { e.preventDefault(); const r = await agir('POST', '/api/processos', dadosForm(e.target)); if (r.ok) e.target.reset(); };
 
@@ -591,6 +641,52 @@ $('#f-comp').onsubmit = async (e) => {
   abrirCompromisso(r.dados.compromisso.id);
 };
 
+// ---------- PJe pelo MNI: credencial (CPF + senha do PJe e/ou certificado A1), consulta e documentos ----------
+const lerArquivoBase64 = (arquivo) => new Promise((ok, erro) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = erro; r.readAsDataURL(arquivo); });
+async function desenharMni(caixa, pid, tribunal) {
+  const [creds, dados] = await Promise.all([api('GET', '/api/mni/credenciais'), api('GET', `/api/processos/${pid}/mni`)]);
+  if (!creds.ok) return caixa.append(el('div', { class: 'meta' }, creds.dados?.erro || 'Sem acesso ao MNI.'));
+  const cred = (creds.dados.credenciais || []).find((c) => c.tribunal === tribunal);
+  if (!cred) {
+    const f = el('form', { class: 'linha', style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center' },
+      el('input', { name: 'endpoint', size: 40, placeholder: `https://pje....jus.br/.../intercomunicacao (endereço do MNI do ${String(tribunal || '').toUpperCase()})`, required: '' }),
+      el('input', { name: 'cpf', size: 14, placeholder: 'CPF do login no PJe', required: '' }),
+      el('input', { name: 'senha', type: 'password', placeholder: 'senha do PJe (se o tribunal usar)', autocomplete: 'off' }),
+      el('label', { class: 'aviso' }, 'certificado A1 (.pfx) ', el('input', { name: 'pfx', type: 'file', accept: '.pfx,.p12' })),
+      el('input', { name: 'pfx_senha', type: 'password', placeholder: 'senha do certificado', autocomplete: 'off' }),
+      el('button', { class: 'primario' }, 'Salvar credencial'));
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const corpo = { tribunal, endpoint: f.endpoint.value.trim(), cpf: f.cpf.value, senha: f.senha.value || undefined };
+      if (f.pfx.files[0]) { corpo.pfx_base64 = await lerArquivoBase64(f.pfx.files[0]); corpo.pfx_senha = f.pfx_senha.value; }
+      const r = await api('POST', '/api/mni/credenciais', corpo);
+      if (!r.ok) return alert(r.dados?.erro);
+      caixa.replaceChildren(el('div', { class: 'meta' }, 'Credencial salva (cifrada; só você usa).')); desenharMni(caixa, pid, tribunal);
+    };
+    return caixa.append(el('div', { class: 'meta' }, `Você ainda não tem credencial do PJe do ${String(tribunal || '?').toUpperCase()}. Senha e certificado ficam cifrados e nunca voltam para a tela.`), f);
+  }
+  const c = cred.certificado;
+  caixa.append(el('div', { class: 'meta' }, `Credencial: CPF ${cred.cpf}${cred.usa_senha ? ' · senha do PJe' : ''}${c ? ` · A1 de ${c.titular} (vence ${String(c.valido_ate).slice(0, 10)})` : ''}${cred.ultimo_erro ? ' · último erro: ' + cred.ultimo_erro : ''}`),
+    el('div', { class: 'acoes', style: 'display:flex;gap:6px;margin:4px 0' },
+      el('button', { class: 'primario', onclick: async (e) => { e.target.disabled = true; e.target.textContent = 'consultando o tribunal…'; const r = await api('POST', `/api/processos/${pid}/mni`); if (!r.ok) alert(r.dados?.erro); abrirProcesso(pid); } }, 'Consultar no PJe (MNI)'),
+      el('button', { onclick: async () => { if (!confirm('Apagar a sua credencial deste tribunal?')) return; await api('DELETE', `/api/mni/credenciais/${cred.id}`); abrirProcesso(pid); } }, 'Apagar credencial')),
+    el('div', { class: 'meta' }, 'Consultar pelo MNI não abre intimação nem conta prazo.'));
+  const d = dados.dados || {};
+  if (!d.consultado_em) return;
+  caixa.append(el('div', { class: 'meta' }, `Consultado em ${quando(d.consultado_em)}${d.valor_causa != null ? ` · valor da causa: R$ ${Number(d.valor_causa).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : ''}`));
+  if (d.partes?.length) caixa.append(el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['polo', 'parte', 'CPF/CNPJ', 'advogados'].map((x) => el('th', {}, x))),
+    ...d.partes.map((pt) => el('tr', {}, el('td', {}, pt.polo), el('td', {}, pt.nome), el('td', { class: 'mono' }, pt.documento || ''), el('td', {}, (pt.advogados || []).map((a) => `${a.nome}${a.oab ? ' (' + a.oab + ')' : ''}`).join(', ')))))));
+  if (d.documentos?.length) caixa.append(el('div', { class: 'meta', style: 'margin-top:6px' }, 'Documentos dos autos (baixados na hora, não ficam guardados):'),
+    el('div', { class: 'tabela' }, el('table', {}, ...d.documentos.map((doc) => el('tr', {}, el('td', {}, quando(doc.data_hora)), el('td', {}, doc.vinculado_a ? '↳ ' : '', doc.descricao || doc.tipo || doc.id_documento),
+      el('td', {}, el('button', { onclick: async (e) => {
+        e.target.disabled = true; const r = await api('GET', `/api/processos/${pid}/mni/documentos/${encodeURIComponent(doc.id_documento)}`); e.target.disabled = false;
+        if (!r.ok) return alert(r.dados?.erro);
+        const bin = Uint8Array.from(atob(r.dados.documento.conteudo_base64), (ch) => ch.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bin], { type: r.dados.documento.mimetype }));
+        const a = el('a', { href: url, download: `${doc.id_documento}${/pdf/.test(r.dados.documento.mimetype) ? '.pdf' : ''}` }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      } }, 'baixar')))))));
+}
+
 // ---------- equipe: papéis, acesso aos processos ----------
 let equipeCache = [];
 const PAPEL = { dono: 'responsável', advogado: 'advogado(a)', estagiario: 'estagiário(a)', secretaria: 'secretaria' };
@@ -671,10 +767,131 @@ $('#f-livre').onsubmit = async (e) => {
   $('#livre').classList.remove('oculto'); $('#livre').textContent = `${r.status}\n${JSON.stringify(r.dados, null, 2)}`;
 };
 
+// ---------- coletor do token ----------
+const COR_NIVEL = { ok: 's2', erro: 's4', aviso: 's3', info: '' };
+let coletaAtual = null, vigia = null;
+async function carregarColetor() {
+  const r = await api('GET', '/api/coletor'); if (!r.ok) return;
+  const d = r.dados;
+  $('#col-maquinas').replaceChildren(...(d.coletores.length ? d.coletores.map((c) => el('div', { class: 'item' }, el('div', { class: 'barra' + (c.online ? '' : ' alta') }),
+    el('div', {}, el('div', { class: 'topo' }, el('span', { class: 'titulo' }, c.nome), el('span', { class: 'tag ' + (c.online ? 'ok' : 'erro') }, c.online ? 'aberto agora' : 'fechado'),
+      c.maquina ? el('span', { class: 'meta' }, c.maquina + (c.versao ? ' · v' + c.versao : '')) : ''),
+    el('div', { class: 'meta' }, c.certificado ? `Certificado: ${c.certificado.titular || '?'}${c.certificado.cpf ? ' · CPF •••.' + c.certificado.cpf.slice(6, 9) + '-' + c.certificado.cpf.slice(9) : ''} · ${c.certificado.emissor || ''} · até ${br(c.certificado.valido_ate)}${c.certificado.icp_brasil ? ' · ICP-Brasil' : ''}` : 'Nenhum certificado escolhido ainda.'),
+    el('div', { class: 'meta' }, 'Último contato: ' + (quando(c.ultimo_contato) || 'nunca')),
+    c.arquivo_confere === false ? el('p', { class: 'aviso' }, 'O arquivo do Rito Coletor neste computador NÃO é o que o Rito publicou (SHA-256 diferente). Feche o coletor, apague o arquivo e baixe de novo.')
+      : c.arquivo_confere === true ? el('div', { class: 'meta' }, 'Arquivo conferido: é o que o Rito publicou (SHA-256).') : '',
+    el('div', { class: 'acoes' }, el('button', { onclick: async () => { if (confirm('Remover este computador? O coletor dele para de funcionar.')) { await agir('DELETE', `/api/coletor/coletores/${c.id}`, null, { mostrar: false }); carregarColetor(); } } }, 'remover')))))
+    : [el('p', { class: 'aviso' }, 'Nenhum computador pareado.')]));
+  $('#col-tribunais').replaceChildren(el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['tribunal', 'endereço do MNI', 'CPF', 'origem', ''].map((x) => el('th', {}, x))),
+    ...d.tribunais.map((t) => el('tr', {}, el('td', {}, t.tribunal.toUpperCase()), el('td', {}, t.endpoint), el('td', {}, t.cpf || 'do certificado'), el('td', {}, t.fonte === 'coletor' ? 'coletor' : 'credencial MNI'),
+      el('td', {}, t.fonte === 'coletor' ? el('button', { onclick: async () => { await agir('DELETE', `/api/coletor/tribunais/${t.tribunal}`, null, { mostrar: false }); carregarColetor(); } }, 'remover') : ''))))));
+  if (!$('#col-lista-tribunais').children.length) {
+    const ts = await api('GET', '/api/tribunais/sistemas');
+    $('#col-lista-tribunais').replaceChildren(...(ts.dados?.tribunais || []).filter((t) => t.mni_pje).map((t) => el('option', { value: t.sigla }, t.nome)));
+  }
+  const cr = await api('GET', '/api/mni/credenciais');
+  const creds = cr.dados?.credenciais || [];
+  $('#col-creds').replaceChildren(creds.length ? el('div', { class: 'tabela' }, el('table', {}, el('tr', {}, ...['tribunal', 'endereço', 'CPF', 'acesso', 'último uso', ''].map((x) => el('th', {}, x))),
+    ...creds.map((c) => el('tr', {}, el('td', {}, c.tribunal.toUpperCase()), el('td', {}, c.endpoint), el('td', {}, c.cpf),
+      el('td', {}, [c.usa_senha ? 'senha' : '', c.usa_certificado ? `A1 ${c.certificado?.titular || ''} até ${br(c.certificado?.valido_ate)}` : ''].filter(Boolean).join(' + ')),
+      el('td', { class: c.ultimo_erro ? 's4' : '' }, c.ultimo_erro || quando(c.ultimo_uso) || '—'),
+      el('td', {}, el('button', { onclick: async () => { if (confirm('Apagar esta credencial?')) { await agir('DELETE', `/api/mni/credenciais/${c.id}`, null, { mostrar: false }); carregarColetor(); } } }, 'apagar'))))))
+    : el('p', { class: 'aviso' }, 'Nenhuma credencial cadastrada.'));
+  const ativa = d.coletas.find((c) => ['pendente', 'andamento'].includes(c.status));
+  if (ativa) acompanhar(ativa.id); else if (!vigia) mostrarColeta(d.coletas[0]);
+  carregarLogColetor();
+}
+function mostrarColeta(c) {
+  $('#col-cancelar').classList.toggle('oculto', !c || !['pendente', 'andamento'].includes(c.status));
+  if (!c) return $('#col-andamento').replaceChildren();
+  const nome = (c.tipo === 'teste' ? 'Teste' : 'Coleta') + (c.modo === 'coletor' ? ' pelo token (Rito Coletor)' : ' no site');
+  const st = { pendente: c.modo === 'coletor' ? 'esperando o Rito Coletor pegar…' : 'começando…', andamento: c.tipo === 'coleta' ? `em andamento: ${c.ok + c.falhas} de ${c.total}` : 'em andamento…', concluida: 'concluído', erro: 'com erro', cancelada: 'cancelado' }[c.status];
+  $('#col-andamento').replaceChildren(el('b', { class: c.status === 'concluida' ? 's2' : c.status === 'erro' ? 's4' : '' }, `${nome} nº ${c.id}: ${st}`), c.resumo ? ` · ${c.resumo}` : '',
+    c.tipo === 'coleta' && c.total ? ` · ${c.ok} ok, ${c.falhas} com erro` : '');
+}
+async function acompanhar(id) {
+  coletaAtual = id; clearInterval(vigia);
+  const passo = async () => {
+    const r = await api('GET', `/api/coletor/coletas/${id}`); if (!r.ok) { clearInterval(vigia); vigia = null; return; }
+    mostrarColeta(r.dados.coleta);
+    desenharLog(r.dados.log.slice().reverse());
+    if (!['pendente', 'andamento'].includes(r.dados.coleta.status)) { clearInterval(vigia); vigia = null; carregarColetor(); }
+  };
+  vigia = setInterval(passo, 2000); passo();
+}
+function desenharLog(log) {
+  $('#col-log').replaceChildren(el('table', {}, el('tr', {}, ...['quando', 'pedido', 'de', 'nível', 'mensagem'].map((x) => el('th', {}, x))),
+    ...log.map((l) => el('tr', {}, el('td', {}, quando(l.em)), el('td', {}, l.coleta_id ?? coletaAtual ?? ''), el('td', {}, l.origem), el('td', { class: COR_NIVEL[l.nivel] || '' }, l.nivel), el('td', {}, l.mensagem)))));
+}
+async function carregarValidacoes() {
+  const r = await api('GET', '/api/coletor/validacoes'); if (!r.ok) return;
+  const vs = r.dados.validacoes;
+  $('#col-validacoes').replaceChildren(vs.length ? el('table', {}, el('tr', {}, ...['nº', 'quando', 'pedido', 'resultado', 'quem', ''].map((x) => el('th', {}, x))),
+    ...vs.map((v) => el('tr', {}, el('td', {}, v.id), el('td', {}, quando(v.criado_em)),
+      el('td', {}, `${v.tipo === 'teste' ? 'teste' : 'coleta'} nº ${v.coleta_id} · ${v.modo === 'coletor' ? 'token (Rito Coletor)' : 'site'}`),
+      el('td', { class: v.ok ? 's2' : 's4' }, (v.ok ? 'OK · ' : 'FALHA · ') + (v.resumo || '')), el('td', {}, v.usuario || ''),
+      el('td', {}, el('button', { onclick: () => baixarValidacao(v.id) }, 'baixar'), ' ', el('button', { onclick: async () => { const x = await api('GET', `/api/coletor/validacoes/${v.id}`); detalhe(`Validação nº ${v.id}`, x.dados?.validacao?.relatorio || x.dados); } }, 'ver')))))
+    : el('p', { class: 'aviso' }, 'Nenhuma validação ainda: aperte Testar.'));
+}
+async function baixarValidacao(id) {
+  const r = await api('GET', `/api/coletor/validacoes/${id}`); if (!r.ok) return alert(r.dados?.erro);
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(r.dados.validacao.relatorio, null, 2)], { type: 'application/json' })), download: `rito-validacao-${id}.json` });
+  document.body.append(a); a.click(); a.remove();
+}
+async function carregarLogColetor() {
+  carregarValidacoes(); const r = await api('GET', '/api/coletor/log?limite=100'); if (r.ok && !vigia) desenharLog(r.dados.log); }
+async function pedirColeta(tipo) {
+  const r = await agir('POST', '/api/coletor/coletas', { tipo }, { mostrar: false });
+  if (!r.ok) { if (r.dados?.coleta_id) acompanhar(r.dados.coleta_id); return alert(r.dados?.erro); }
+  if (r.dados.aviso) alert(r.dados.aviso);
+  acompanhar(r.dados.coleta.id);
+}
+$('#col-testar').onclick = () => pedirColeta('teste');
+$('#col-coletar').onclick = () => pedirColeta('coleta');
+$('#col-cancelar').onclick = async () => { if (coletaAtual) { await agir('POST', `/api/coletor/coletas/${coletaAtual}/cancelar`, {}, { mostrar: false }); acompanhar(coletaAtual); } };
+$('#col-atualizar-log').onclick = () => { if (!vigia) carregarLogColetor(); };
+$('#col-baixar').onclick = async () => {
+  const r = await api('GET', '/api/coletor/programa'); if (!r.ok) return alert(r.dados?.erro);
+  const a = el('a', { href: URL.createObjectURL(new Blob([r.dados.conteudo.replace(/\r?\n/g, '\r\n')], { type: 'application/octet-stream' })), download: r.dados.nome });
+  document.body.append(a); a.click(); a.remove();
+  // o arquivo já vem com as quebras de linha do Windows: o hash abaixo é dos mesmos bytes que foram salvos
+  if (r.dados.sha256) detalhe('Confira o arquivo baixado', {}, el('div', {},
+    el('p', { class: 'meta' }, 'SHA-256 do Rito Coletor que o Rito publicou:'),
+    el('textarea', { readonly: true, style: 'min-height:48px;font-family:monospace' }, r.dados.sha256.toUpperCase()),
+    el('p', { class: 'meta' }, 'Para conferir no Windows, abra o PowerShell na pasta onde salvou e rode:'),
+    el('textarea', { readonly: true, style: 'min-height:48px;font-family:monospace' }, "(Get-FileHash '.\\Rito Coletor.cmd' -Algorithm SHA256).Hash"),
+    el('p', { class: 'meta' }, 'Tem que dar exatamente o mesmo código. Se der diferente, apague o arquivo e baixe de novo. O coletor também confere o próprio arquivo ao ligar e avisa aqui.')));
+};
+$('#col-parear').onclick = async () => {
+  const nome = prompt('Nome deste computador (ex.: Notebook do escritório)', 'Computador do token'); if (nome === null) return;
+  const r = await agir('POST', '/api/coletor/parear', { nome }, { mostrar: false }); if (!r.ok) return alert(r.dados?.erro);
+  detalhe('Código de pareamento', { aviso: r.dados.aviso }, el('div', {}, el('p', { class: 'meta' }, 'Abra o Rito Coletor e cole este código quando ele pedir (aparece só agora):'),
+    el('textarea', { readonly: true, style: 'min-height:70px' }, r.dados.codigo)));
+  carregarColetor();
+};
+$('#f-col-cred').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target; const x = dadosForm(f); delete x.pfx;
+  const arq = f.pfx.files[0];
+  if (arq) {
+    if (arq.size > 64 * 1024) return alert('Arquivo de certificado grande demais (use o .pfx do A1).');
+    const b = new Uint8Array(await arq.arrayBuffer()); let bin = ''; for (const v of b) bin += String.fromCharCode(v);
+    x.pfx_base64 = btoa(bin);
+  } else delete x.pfx_senha;
+  const r = await agir('POST', '/api/mni/credenciais', x, { mostrar: false }); if (!r.ok) return alert(r.dados?.erro);
+  f.reset(); carregarColetor();
+};
+$('#f-col-tribunal').onsubmit = async (e) => {
+  e.preventDefault(); const x = dadosForm(e.target); if (!x.cpf) delete x.cpf;
+  const r = await agir('POST', '/api/coletor/tribunais', x, { mostrar: false }); if (!r.ok) return alert(r.dados?.erro);
+  e.target.reset(); carregarColetor();
+};
+
 // ---------- abas e atualização ----------
 document.querySelectorAll('#abas button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('#abas button').forEach((x) => x.classList.toggle('ativa', x === b));
   document.querySelectorAll('[data-painel]').forEach((p) => p.classList.toggle('oculto', p.dataset.painel !== b.dataset.aba));
+  if (b.dataset.aba === 'coletor') carregarColetor();
 });
 $('#r-atualizar').onclick = carregarRadar; $('#r-de').onchange = carregarRadar; $('#r-dias').onchange = carregarRadar;
 $('#limpar-log').onclick = () => $('#log').replaceChildren();

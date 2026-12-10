@@ -168,3 +168,14 @@ test('ChatGPT com a conta: lê a resposta em eventos; falha e corte viram erro',
   assert.throws(() => lerEventos('data: {"type":"response.failed","response":{"error":{"message":"limite"}}}'), /limite/);
   assert.throws(() => lerEventos('data: {"type":"response.output_text.delta","delta":"meio"}'), /terminou no meio/);
 });
+
+test('trava da IA: pedaços do número do processo, número por extenso, dígito de largura total e palpite não passam', async () => {
+  const { respostaConfiavel } = await import('../src/ia.js');
+  const original = 'Processo 0001234-56.2026.8.26.0100: em 10/03/2026 foi juntada uma petição.';
+  assert.equal(respostaConfiavel(original, 'No processo 0001234-56.2026.8.26.0100, em 10/03/2026, juntaram uma petição.'), true);
+  assert.equal(respostaConfiavel(original, 'Processo 0001234-56.2026.8.26.0100: você deve receber R$ 100 em até 8 dias.'), false, 'pedaços do número do processo');
+  assert.equal(respostaConfiavel(original, 'Processo 0001234-56.2026.8.26.0100: decisão em até oito dias.'), false, 'por extenso');
+  assert.equal(respostaConfiavel(original, 'Processo 0001234-56.2026.8.26.0100: prazo de ５ dias.'), false, 'largura total');
+  assert.equal(respostaConfiavel(original, 'Processo 0001234-56.2026.8.26.0100: certamente vamos vencer.'), false, 'palpite');
+  assert.equal(respostaConfiavel(original, 'Processo 0001234-56.2026.8.26.0100: em 11/03/2026 foi juntada uma petição.'), false, 'data trocada');
+});

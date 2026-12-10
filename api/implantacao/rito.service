@@ -1,0 +1,26 @@
+# Serviço do Rito (systemd). Copie para /etc/systemd/system/rito.service e ajuste caminho e porta.
+# Conferido no servidor de teste: `systemd-analyze security` dá 1.4 (OK) com o arquivo endurecer.conf ao lado.
+[Unit]
+Description=Rito API
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rito
+Group=rito
+WorkingDirectory=/opt/rito/api
+ExecStart=/usr/bin/node --env-file=.env server.js
+Restart=always
+RestartSec=3
+Environment=HOME=/opt/rito
+Environment=NODE_ENV=production
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/rito/api
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

@@ -12,8 +12,11 @@
     "migrar": "node --env-file-if-exists=.env scripts/migrar.js",
     "backup": "node --env-file-if-exists=.env scripts/backup.js",
     "restaurar": "node --env-file-if-exists=.env scripts/restaurar.js",
+    "seed": "node --env-file-if-exists=.env scripts/seed.js",
     "test": "node --test --test-concurrency=1 \"testes/*.test.js\"",
-    "banco-local": "node scripts/banco-local.js"
+    "banco-local": "node scripts/banco-local.js",
+    "legislacao": "node --env-file-if-exists=.env scripts/baixar-legislacao.js",
+    "segredos:trocar": "node --env-file-if-exists=.env scripts/trocar-chave-segredos.js"
   },
   "dependencies": {
     "pg": "^8.23.1"
@@ -21,5 +24,11 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-socket": "^0.3.1"
+  },
+  "optionalDependencies": {
+    "baileys": "^7.1.1",
+    "node-forge": "^1.4.4",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4"
   }
 }

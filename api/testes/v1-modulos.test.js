@@ -37,6 +37,7 @@ before(async () => {
   await socket.start();
   const porta = socket.server?.address?.().port ?? Number(socket.getServerConn().split(':').pop());
   Object.assign(process.env, {
+    CADASTRO_ABERTO: '1', // os testes criam vários escritórios (sem a variável, só a primeira conta)
     DATABASE_URL: `postgres://postgres@127.0.0.1:${porta}/postgres?sslmode=disable`,
     DB_PAPEL: 'rito_app',
     PG_MAX_CONEXOES: '1',
@@ -306,4 +307,72 @@ test('Honorários (#25), Documentos+Adendos (#24), Auditoria (#27) e LGPD (#30) 
   await assert.rejects(() => pglite.query('DELETE FROM auditoria'), /somente inclusão/);
   await assert.rejects(() => pglite.query("UPDATE auditoria SET acao = 'x'"), /somente inclusão/);
   await pglite.exec('SET ROLE rito_app');
+});
+
+test('Honorários: rejeita fixo/parcelado zerado, permite êxito zerado e bloqueia pagamento excedente (#79)', async () => {
+  const dono = await req('POST', '/api/auth/cadastro', {
+    corpo: {
+      escritorio: 'Escritório Regressão 79',
+      nome: 'Dra. Laura',
+      email: 'laura@reg79.test',
+      senha: 'SenhaForte123',
+    },
+  });
+  assert.equal(dono.status, 201);
+  const cookie = dono.cookie;
+
+  const cli = await req('POST', '/api/clientes', {
+    cookie,
+    corpo: { nome: 'Cliente Regressão', tipo_pessoa: 'PF' },
+  });
+  assert.equal(cli.status, 201);
+  const clienteId = cli.dados.cliente.id;
+
+  const fixoZero = await req('POST', '/api/honorarios', {
+    cookie,
+    corpo: { cliente_id: clienteId, descricao: 'Fixo zerado', modalidade: 'fixo', valor_total_centavos: 0 },
+  });
+  assert.equal(fixoZero.status, 400);
+
+  const parceladoZero = await req('POST', '/api/honorarios', {
+    cookie,
+    corpo: { cliente_id: clienteId, descricao: 'Parcelado zerado', modalidade: 'parcelado', valor_total_centavos: 0 },
+  });
+  assert.equal(parceladoZero.status, 400);
+
+  const exitoZero = await req('POST', '/api/honorarios', {
+    cookie,
+    corpo: {
+      cliente_id: clienteId,
+      descricao: 'Êxito sem adiantamento',
+      modalidade: 'exito',
+      valor_total_centavos: 0,
+      percentual_exito: 20,
+    },
+  });
+  assert.equal(exitoZero.status, 201);
+  const pgExito = await req('POST', `/api/honorarios/${exitoZero.dados.honorario.id}/pagamentos`, {
+    cookie,
+    corpo: { valor_centavos: 150000, forma: 'pix' },
+  });
+  assert.equal(pgExito.status, 201);
+
+  const fixo = await req('POST', '/api/honorarios', {
+    cookie,
+    corpo: { cliente_id: clienteId, descricao: 'Consultoria', modalidade: 'fixo', valor_total_centavos: 15050 },
+  });
+  assert.equal(fixo.status, 201);
+
+  const excedente = await req('POST', `/api/honorarios/${fixo.dados.honorario.id}/pagamentos`, {
+    cookie,
+    corpo: { valor_centavos: 15100, forma: 'pix' },
+  });
+  assert.equal(excedente.status, 400);
+
+  const exato = await req('POST', `/api/honorarios/${fixo.dados.honorario.id}/pagamentos`, {
+    cookie,
+    corpo: { valor_centavos: 15050, forma: 'pix' },
+  });
+  assert.equal(exato.status, 201);
+  assert.equal(exato.dados.honorario.situacao, 'quitado');
 });

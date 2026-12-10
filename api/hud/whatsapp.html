@@ -496,8 +496,8 @@ async function carregarIa() {
 }
 function desenharIa(escolhido) {
   const { ia, provedores } = iaInfo;
-  const TAG = { chatgpt_conta: ['experimental', 'ambar'], ollama: ['grátis · no servidor', 'verde'], nenhum: ['grátis', 'verde'], gemini: ['plano gratuito', 'ambar'], claude: ['pago', 'ambar'], openai: ['pago', 'ambar'] };
-  $('#ia-provedores').replaceChildren(...['ollama', 'claude', 'openai', 'gemini', 'chatgpt_conta', 'nenhum'].filter((k) => provedores[k]).map((k) => {
+  const TAG = { chatgpt_conta: ['experimental', 'ambar'], claude_conta: ['experimental', 'ambar'], ollama: ['grátis · no servidor', 'verde'], nenhum: ['grátis', 'verde'], gemini: ['plano gratuito', 'ambar'], claude: ['pago', 'ambar'], openai: ['pago', 'ambar'] };
+  $('#ia-provedores').replaceChildren(...['ollama', 'claude', 'openai', 'gemini', 'chatgpt_conta', 'claude_conta', 'nenhum'].filter((k) => provedores[k]).map((k) => {
     const p = provedores[k];
     return el('label', { class: `provedor${k === escolhido ? ' ativo' : ''}` },
       el('input', { type: 'radio', name: 'prov', value: k, checked: k === escolhido ? '' : null, onchange: () => desenharIa(k) }),
@@ -511,7 +511,8 @@ function desenharIa(escolhido) {
   $('#ia-chave').value = '';
   $('#ia-campo-aceite').classList.toggle('oculto', !p.nuvem);
   $('#ia-conta').classList.toggle('oculto', !p.conta);
-  if (p.conta) desenharConta(); else clearInterval(contaTimer);
+  clearInterval(contaTimer);
+  if (p.conta) (escolhido === 'claude_conta' ? desenharContaClaude() : desenharConta());
   $('#ia-aceite').checked = mesmo && ia.aceite_nuvem;
   if (p.chave && !iaInfo.pode_guardar_chave) $('#ia-chave').placeholder = 'servidor sem RITO_CHAVE_SEGREDOS: use a chave do .env';
 }
@@ -555,6 +556,41 @@ async function desenharConta(login) {
       if (!x.ok) return toast(x.dados?.erro || 'Não foi possível iniciar o login.');
       desenharConta(x.dados.login);
     } }, 'Entrar com a conta do ChatGPT')));
+}
+
+// ---------- Claude com a conta (experimental): assinatura claude.ai pelo Claude Code no servidor ----------
+async function desenharContaClaude() {
+  const r = await api('GET', '/api/whatsapp/ia/conta-claude'); if (!r.ok) return;
+  const { conta, status, modelos } = r.dados;
+  const caixa = $('#ia-conta');
+  const aviso = el('div', { class: 'alerta-box' }, 'Experimental: usa a sua assinatura claude.ai (Pro/Max) pelo Claude Code instalado no servidor, sem chave de API. Não é oficial para outros apps: pode parar de funcionar e a Anthropic pode limitar a conta. O resumo do processo passa pela sua conta pessoal.');
+  if (conta) {
+    const lista = modelos && modelos.length ? modelos : ['sonnet'];
+    const sel = el('select', { id: 'ia-conta-modelo', style: 'margin-left:6px' }, ...lista.map((x) => el('option', { value: x }, x)));
+    sel.value = lista.includes(iaInfo.ia.modelo) ? iaInfo.ia.modelo : 'sonnet';
+    sel.onchange = () => { $('#ia-modelo').value = sel.value; };
+    $('#ia-modelo').value = sel.value;
+    caixa.replaceChildren(aviso,
+      el('div', { class: 'estado', style: 'margin-top:10px' }, (() => { const i = svg(ICONE.ok); i.style.color = 'var(--sucesso)'; return i; })(),
+        el('div', {}, el('b', {}, 'Conta conectada'), el('small', {}, (status && status.detalhe) || (conta.plano ? `plano ${conta.plano}` : '')))),
+      el('div', { class: 'linha', style: 'margin-top:8px' }, 'Modelo:', sel),
+      el('div', { class: 'acoes' }, el('button', { class: 'botao fantasma perigo', onclick: async () => {
+        if (!confirm('Sair da conta da Claude? O Claude Code continua logado no servidor; só o Rito deixa de usar.')) return;
+        await api('POST', '/api/whatsapp/ia/conta-claude/sair'); toast('Conta desconectada'); carregarIa();
+      } }, 'Sair da conta')));
+    return;
+  }
+  const instrucao = status && status.instalado
+    ? 'O Claude Code já está no servidor. Se ainda não entrou, rode no terminal do servidor: claude auth login (e escolha a conta claude.ai). Depois clique abaixo.'
+    : 'Instale o Claude Code no servidor (claude.com/code) e rode no terminal: claude auth login. Depois clique abaixo.';
+  caixa.replaceChildren(aviso,
+    el('div', { class: 'resultado', style: 'margin-top:10px' }, (status && status.detalhe) || 'Conta não conectada.'),
+    el('div', { style: 'font-size:12px;margin-top:6px;color:var(--mudo-texto)' }, instrucao),
+    el('div', { class: 'acoes' }, el('button', { class: 'botao primario', onclick: async () => {
+      const x = await api('POST', '/api/whatsapp/ia/conta-claude/entrar');
+      if (!x.ok) return toast(x.dados && x.dados.erro ? x.dados.erro : 'Não foi possível conectar.');
+      toast('Conta da Claude conectada'); desenharContaClaude();
+    } }, 'Conectar a conta da Claude')));
 }
 
 $('#ia-salvar').onclick = async () => {

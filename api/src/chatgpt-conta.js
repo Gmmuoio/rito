@@ -11,7 +11,7 @@
 // Desligue no servidor inteiro com IA_CONTA_CHATGPT=0.
 import crypto from 'node:crypto';
 import { comConta, linha, query } from './db.js';
-import { cifrar, decifrar, podeGuardarSegredos } from './segredos.js';
+import { cifrar, decifrar, podeGuardarSegredos, CONTEXTO } from './segredos.js';
 
 const AUTH = 'https://auth.openai.com';
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';            // aplicativo Codex (o mesmo que o Koharu usa)
@@ -52,7 +52,8 @@ function lerTokens(resp) {
 // grava os tokens (cifrados) na configuração de IA do escritório atual (dentro de comConta)
 async function guardar({ tokens, conta }) {
   const salva = (await linha('SELECT ia FROM wa_conexoes'))?.ia || {};
-  const ia = { ...salva, conta_cifrada: cifrar(JSON.stringify(tokens)), conta_id: conta.id, conta_email: conta.email, conta_plano: conta.plano, conta_em: new Date().toISOString() };
+  const contaId = (await linha('SELECT conta_atual() AS id')).id;
+  const ia = { ...salva, conta_cifrada: cifrar(JSON.stringify(tokens), CONTEXTO.chatgptConta(contaId)), conta_id: conta.id, conta_email: conta.email, conta_plano: conta.plano, conta_em: new Date().toISOString() };
   await query(`INSERT INTO wa_conexoes (ia) VALUES ($1) ON CONFLICT (conta_id) DO UPDATE SET ia = EXCLUDED.ia, atualizado_em = now()`, [JSON.stringify(ia)]);
 }
 
@@ -192,4 +193,4 @@ export async function modelosDaConta(cfg) {
     .map((m) => String(m.slug || m.id || '').trim()).filter(Boolean);
 }
 
-export const decifrarConta = (guardado) => { const s = decifrar(guardado); try { return s ? JSON.parse(s) : null; } catch { return null; } };
+export const decifrarConta = (guardado, contaId) => { const s = decifrar(guardado, CONTEXTO.chatgptConta(contaId)); try { return s ? JSON.parse(s) : null; } catch { return null; } };

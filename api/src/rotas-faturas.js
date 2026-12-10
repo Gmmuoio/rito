@@ -175,7 +175,21 @@ export async function calcular(casoId, de, ate) {
     valorProcessos = processos.reduce((s, x) => s + x.valor_centavos, 0);
   }
 
-  const total = valorHorasTotal + valorFixo + valorExcedente + valorProcessos;
+  // 5. despesas reembolsáveis aprovadas (qualquer regime, fora do teto)
+  const despesas = await linhas(
+    `SELECT d.id AS despesa_id, d.data, d.descricao, d.valor_centavos, us.nome AS usuario_nome, td.nome AS tipo_despesa_nome
+     FROM despesas d JOIN usuarios us ON us.id = d.usuario_id LEFT JOIN tipos_despesa td ON td.id = d.tipo_despesa_id
+     WHERE d.caso_id = $1 AND d.data BETWEEN $2 AND $3 AND d.situacao = 'aprovado' AND d.reembolsavel AND d.fatura_id IS NULL
+     ORDER BY d.data, d.id`,
+    [casoId, de, ate],
+  );
+  const valorDespesas = despesas.reduce((s, x) => s + x.valor_centavos, 0);
+  pendencias.despesas_em_aberto = Number((await linha(
+    `SELECT count(*)::int AS n FROM despesas WHERE caso_id = $1 AND data BETWEEN $2 AND $3 AND situacao = 'aberto' AND reembolsavel`,
+    [casoId, de, ate],
+  )).n);
+
+  const total = valorHorasTotal + valorFixo + valorExcedente + valorProcessos + valorDespesas;
   return {
     caso: { id: caso.id, titulo: caso.titulo, cliente_id: caso.cliente_id, cliente_nome: caso.cliente_nome, situacao: caso.situacao },
     periodo: { de, ate, meses },
@@ -183,9 +197,10 @@ export async function calcular(casoId, de, ate) {
     cobranca: cob,
     itens,
     processos,
+    despesas,
     valores: {
       horas_centavos: valorHorasTotal, desconto_teto_centavos: descontoTeto, fixo_centavos: valorFixo,
-      excedente_centavos: valorExcedente, processos_centavos: valorProcessos, total_centavos: total,
+      excedente_centavos: valorExcedente, processos_centavos: valorProcessos, despesas_centavos: valorDespesas, total_centavos: total,
     },
     pendencias,
     pode_emitir: pendencias.sem_valor.length === 0 && (total > 0 || revisados.length > 0),
@@ -248,11 +263,22 @@ export async function rotasFaturas(req, caminho, corpo, u, params) {
       const numero = Number((await linha('SELECT COALESCE(max(numero), 0) + 1 AS n FROM faturas')).n);
       const f = await linha(
         `INSERT INTO faturas (numero, caso_id, cliente_id, periodo_de, periodo_ate, regime, valor_horas_centavos, desconto_teto_centavos,
-           valor_fixo_centavos, valor_excedente_centavos, valor_processos_centavos, valor_total_centavos, detalhes, vencimento, observacoes, criado_por)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING *`,
+           valor_fixo_centavos, valor_excedente_centavos, valor_processos_centavos, valor_total_centavos, detalhes, vencimento, observacoes, criado_por,
+           valor_despesas_centavos)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
         [numero, casoId, calc.caso.cliente_id, de, ate, calc.regime, v.horas_centavos, v.desconto_teto_centavos, v.fixo_centavos,
-          v.excedente_centavos, v.processos_centavos, v.total_centavos, JSON.stringify(calc.detalhes), vencimento, observacoes, u.id],
+          v.excedente_centavos, v.processos_centavos, v.total_centavos, JSON.stringify(calc.detalhes), vencimento, observacoes, u.id,
+          v.despesas_centavos],
       );
+      const idsDespesas = calc.despesas.map((d) => d.despesa_id);
+      if (idsDespesas.length) {
+        const res = await query(
+          `UPDATE despesas SET fatura_id = $1, situacao = 'faturado', atualizado_em = now()
+           WHERE id = ANY($2::int[]) AND fatura_id IS NULL AND situacao = 'aprovado' AND reembolsavel`,
+          [f.id, idsDespesas],
+        );
+        if (res.rowCount !== idsDespesas.length) falha(409, 'Algumas despesas mudaram durante a emissão. Confira a pré-fatura e tente de novo.');
+      }
       const ids = calc.itens.map((i) => i.apontamento_id);
       if (ids.length) {
         // só pega o que continua revisado e solto; se algo foi reaberto no meio, desfaz tudo
@@ -294,7 +320,13 @@ export async function rotasFaturas(req, caminho, corpo, u, params) {
        WHERE fp.fatura_id = $1 ORDER BY fp.competencia NULLS FIRST, fp.processo_id`,
       [f.id],
     );
-    return [200, { fatura: f, apontamentos, processos }];
+    const despesas = await linhas(
+      `SELECT d.id, d.data, us.nome AS usuario_nome, td.nome AS tipo_despesa_nome, d.descricao, d.valor_centavos
+       FROM despesas d JOIN usuarios us ON us.id = d.usuario_id LEFT JOIN tipos_despesa td ON td.id = d.tipo_despesa_id
+       WHERE d.fatura_id = $1 ORDER BY d.data, d.id`,
+      [f.id],
+    );
+    return [200, { fatura: f, apontamentos, processos, despesas }];
   }
 
   if ((r = caminho.match(/^\/api\/faturas\/(\d+)\/cancelar$/)) && m === 'POST') {
@@ -319,6 +351,7 @@ export async function rotasFaturas(req, caminho, corpo, u, params) {
          WHERE fatura_id = $1`,
         [id],
       );
+      await query(`UPDATE despesas SET fatura_id = NULL, situacao = 'aprovado', atualizado_em = now() WHERE fatura_id = $1`, [id]);
       await query(`UPDATE faturas SET situacao = 'cancelada', motivo_cancelamento = $2, cancelada_em = now() WHERE id = $1`, [id, motivo]);
     });
     const depois = await linha(`${SELECT_FATURA} WHERE f.id = $1`, [id]);

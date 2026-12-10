@@ -32,8 +32,18 @@ Thumbs.db
 .banco-local/
 # Sessões do WhatsApp (credenciais)
 .whatsapp-sessoes/
+# Mídia enviada pelo WhatsApp (áudio, imagem, vídeo, documento)
+.whatsapp-midias/
+
+# Resíduo do macOS em discos exFAT
+._*
+.DS_Store
 # Documentos privados enviados via API
 .documentos-privados/
+
+# Índice de legislação baixado (npm run legislacao)
+api/dados/
+
 # Backups cifrados locais (nunca vão para o Git)
 backups/
 *.ritobkp
