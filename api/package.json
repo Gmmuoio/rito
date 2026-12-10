@@ -6,7 +6,7 @@
   "description": "Rito: API do painel do escritório (Radar, monitoramento de processos, intimações e WhatsApp)",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24"
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",

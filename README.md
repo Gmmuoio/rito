@@ -33,7 +33,7 @@ O Rito nasceu de um desafio lançado no X: um sprint de 48 horas, em grupo e em 
 
 ## Rodar no seu computador
 
-Precisa só do **Node.js 22.13+**. Não precisa instalar PostgreSQL nem Docker: a `api/` traz um banco local em arquivo.
+Precisa só do **Node.js 24+**. Não precisa instalar PostgreSQL nem Docker: a `api/` traz um banco local em arquivo.
 
 ```sh
 git clone https://github.com/matheusmongarde/rito.git
@@ -48,7 +48,7 @@ está em [`painel/README.md`](painel/README.md).
 
 ## Como está organizado
 
-- **[`api/`](api/README.md):** backend em Node.js 22 + PostgreSQL com RLS, sem framework. Migrações rodam sozinhas ao subir.
+- **[`api/`](api/README.md):** backend em Node.js 24 + PostgreSQL com RLS, sem framework. Migrações rodam sozinhas ao subir.
 - **[`painel/`](painel/README.md):** React 19 + TypeScript + Vite + Tailwind CSS v4.
 - **[`landing/`](landing/README.md):** site estático do escritório, com formulário ligado à `api/` e política de privacidade.
 - **[`marca/`](marca/README.md):** símbolo, mascote e cores.

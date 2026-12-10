@@ -1,4 +1,4 @@
-// Rito: API do painel do escritório. Node.js 22+, sem framework, PostgreSQL com Row Level Security.
+// Rito: API do painel do escritório. Node.js 24+, sem framework, PostgreSQL com Row Level Security.
 // Rotas em README.md. Configuração no .env (veja .env.example).
 import http from 'node:http';
 import fs from 'node:fs';

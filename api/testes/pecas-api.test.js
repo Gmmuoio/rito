@@ -37,13 +37,13 @@ before(async () => {
   base = `http://127.0.0.1:${api.address().port}`;
 });
 
+// cada passo protegido: se o preparo falhar no meio, o resto fecha mesmo assim (senão o socket prende o processo)
 after(async () => {
-  await new Promise((ok) => api.close(ok));
-  await (await import('../src/legislacao.js')).fecharLegislacao();
-  const { fecharBanco } = await import('../src/db.js');
-  await fecharBanco();
-  await socket.stop();
-  await pglite.close();
+  if (api) await new Promise((ok) => api.close(ok));
+  await (await import('../src/legislacao.js')).fecharLegislacao().catch(() => {});
+  await (await import('../src/db.js')).fecharBanco().catch(() => {});
+  if (socket) await socket.stop().catch(() => {});
+  if (pglite) await pglite.close().catch(() => {});
 });
 
 function sessao() {

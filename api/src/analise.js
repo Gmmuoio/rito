@@ -46,18 +46,17 @@ export async function analisarProcesso(processoId, { hoje = diaLocal(Date.now())
       monitorar, arquivado_em, encontrado, sincronizado_em, proxima_sincronizacao, falhas_seguidas, ultimo_erro, conta_id
     FROM processos WHERE id = $1`, [processoId]);
   if (!p) return null;
-  const [movs, ints, prazos] = await Promise.all([
-    linhas(`SELECT m.id, m.data_hora, m.codigo, m.nome, m.complementos, m.grau, m.orgao, m.vista_em,
+  // uma consulta depois da outra: dentro de comConta() é a mesma conexão, e o pg não aceita consultas em paralelo nela
+  const movs = await linhas(`SELECT m.id, m.data_hora, m.codigo, m.nome, m.complementos, m.grau, m.orgao, m.vista_em,
         EXISTS (SELECT 1 FROM prazos z WHERE z.movimentacao_id = m.id) AS tem_prazo
-      FROM movimentacoes m WHERE m.processo_id = $1 ORDER BY m.data_hora DESC, m.id DESC LIMIT 400`, [processoId]),
-    linhas(`SELECT i.id, i.data_disponibilizacao, i.data_publicacao, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.link,
+      FROM movimentacoes m WHERE m.processo_id = $1 ORDER BY m.data_hora DESC, m.id DESC LIMIT 400`, [processoId]);
+  const ints = await linhas(`SELECT i.id, i.data_disponibilizacao, i.data_publicacao, i.tipo_comunicacao, i.tipo_documento, i.nome_orgao, i.link,
         left(i.texto, 600) AS texto, i.lida_em,
         EXISTS (SELECT 1 FROM prazos z WHERE z.intimacao_id = i.id) AS tem_prazo
       FROM intimacoes i WHERE i.processo_id = $1 AND NOT i.cancelada AND i.principal_id IS NULL
-      ORDER BY i.data_disponibilizacao DESC, i.id DESC LIMIT 100`, [processoId]),
-    linhas(`SELECT id, descricao, vencimento, situacao, movimentacao_id, intimacao_id FROM prazos WHERE processo_id = $1
-      ORDER BY (situacao = 'aberto') DESC, vencimento`, [processoId]),
-  ]);
+      ORDER BY i.data_disponibilizacao DESC, i.id DESC LIMIT 100`, [processoId]);
+  const prazos = await linhas(`SELECT id, descricao, vencimento, situacao, movimentacao_id, intimacao_id FROM prazos WHERE processo_id = $1
+      ORDER BY (situacao = 'aberto') DESC, vencimento`, [processoId]);
 
   const linhaDoTempo = [];
   for (const m of movs) {

@@ -4,7 +4,7 @@ API do painel do escritório: **Radar** (tela inicial), **monitoramento de proce
 **intimações do DJEN** (por OAB da equipe e por processo), **WhatsApp** com assistente de IA gratuita, mais o
 básico que eles usam (clientes, prazos, tarefas, leads, documentos pendentes, equipe).
 
-Node.js 22+, sem framework, uma dependência (`pg`) e duas opcionais para o WhatsApp de verdade (`baileys`, `qrcode`). PostgreSQL 15+ com **Row Level Security**: cada escritório só
+Node.js 24+ (o `node:sqlite` com busca FTS5 da legislação), sem framework, uma dependência (`pg`) e duas opcionais para o WhatsApp de verdade (`baileys`, `qrcode`). PostgreSQL 15+ com **Row Level Security**: cada escritório só
 enxerga as próprias linhas, e a checagem é feita pelo banco, não só pelo código.
 
 ## Rodar no seu computador (sem instalar Postgres)

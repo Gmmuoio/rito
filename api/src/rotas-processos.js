@@ -25,13 +25,12 @@ async function ultimosAndamentos(ids) {
   const out = new Map();
   if (!ids.length) return out;
   const fuso = process.env.APP_TIMEZONE || 'America/Sao_Paulo';
-  const [movs, ints] = await Promise.all([
-    linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_hora, nome, complementos, vista_em
-      FROM movimentacoes WHERE processo_id = ANY($1) ORDER BY processo_id, data_hora DESC, id DESC`, [ids]),
-    linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_disponibilizacao, tipo_comunicacao, tipo_documento, lida_em
+  // uma consulta depois da outra: dentro de comConta() é a mesma conexão, e o pg não aceita consultas em paralelo nela
+  const movs = await linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_hora, nome, complementos, vista_em
+      FROM movimentacoes WHERE processo_id = ANY($1) ORDER BY processo_id, data_hora DESC, id DESC`, [ids]);
+  const ints = await linhas(`SELECT DISTINCT ON (processo_id) processo_id, id, data_disponibilizacao, tipo_comunicacao, tipo_documento, lida_em
       FROM intimacoes WHERE processo_id = ANY($1) AND NOT cancelada AND principal_id IS NULL
-      ORDER BY processo_id, data_disponibilizacao DESC, id DESC`, [ids]),
-  ]);
+      ORDER BY processo_id, data_disponibilizacao DESC, id DESC`, [ids]);
   for (const m of movs) {
     const { relevante, tipo } = classificar(m);
     out.set(m.processo_id, {

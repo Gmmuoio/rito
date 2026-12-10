@@ -6,12 +6,12 @@ Frontend enxuto do escritório, construído direto sobre a [`api/`](../api/READM
 
 - **Linguagem:** TypeScript
 - **Frontend:** React 19 + Vite + Tailwind CSS v4 + Lucide Icons (tudo MIT)
-- **Backend e banco:** [`api/`](../api/README.md) (Node.js 22.13+ e PostgreSQL com RLS)
+- **Backend e banco:** [`api/`](../api/README.md) (Node.js 24+ e PostgreSQL com RLS)
 - **Login:** sessão por cookie `HttpOnly` da própria `api/` (`/api/auth/*` e `/api/eu`)
 
 ## Pré-requisitos
 
-- **Node.js 22.13+** (inclui `npm`)
+- **Node.js 24+** (inclui `npm`)
 - **Git**
 
 > Não é necessário instalar PostgreSQL nem Docker para rodar localmente: a `api/` inclui um banco em arquivo (`PGlite`).
