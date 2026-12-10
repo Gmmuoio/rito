@@ -53,6 +53,19 @@ cd ../painel && npm ci && npm run dev   # terminal 3 (painel em http://127.0.0.1
 Na primeira vez, o painel abre o passo a passo para criar o escritório. O guia completo, com o `.env` e os erros comuns,
 está em [`painel/README.md`](painel/README.md).
 
+## Instalar no escritório
+
+Para a equipe usar de verdade, com endereço próprio e HTTPS, o Rito roda num servidor Linux simples:
+
+1. **Servidor:** uma VPS com Node.js 24+ e PostgreSQL 15+ (ou um banco gerenciado como Supabase ou Neon).
+2. **Banco:** um usuário dono do banco e o papel `rito_app`, que separa os escritórios (Row Level Security).
+3. **API:** `git clone`, `npm ci` e o `.env` preenchido. As tabelas são criadas sozinhas ao subir.
+4. **Painel:** `npm run build` e o Caddy servindo tudo com HTTPS automático.
+5. **Primeiro acesso:** o painel abre o passo a passo para criar o escritório.
+
+O passo a passo completo, com os comandos, o serviço que mantém a API ligada, o backup e como atualizar, está no
+**[INSTALAR.md](INSTALAR.md)**.
+
 ## Como está organizado
 
 - **[`api/`](api/README.md):** backend em Node.js 24 + PostgreSQL com RLS, sem framework. Migrações rodam sozinhas ao subir.
