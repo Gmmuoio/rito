@@ -294,8 +294,9 @@ no X, em 06/12/2026, e foi construído pela comunidade.
 escritório, instale para clientes, adapte, venda o serviço e monte sua empresa em cima dele. Foi para isso que ele foi
 aberto. Só mantenha o aviso de copyright, e lembre que o software vem sem garantia.
 
-**PRs são bem-vindos.** Todo PR fica aberto para a galera que fez o Rito revisar, e entra depois da revisão. Antes de
-começar algo grande, abra uma issue e combine o caminho. O passo a passo está no [CONTRIBUTING.md](./CONTRIBUTING.md).
+**PR só dos colaboradores.** PR de quem é de fora fecha sozinho, com um agradecimento: a galera analisa e testa, e se
+a ideia entrar, você leva o crédito aqui no README. Quer sugerir algo? Abra uma issue. Quem é colaborador segue o
+[CONTRIBUTING.md](./CONTRIBUTING.md).
 
 **Achou um bug ou um problema?** Abra uma [issue](../../issues) contando o que aconteceu e como repetir, sem dados de
 clientes. A gente vai ter o maior prazer do mundo em corrigir. ❤️

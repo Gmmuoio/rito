@@ -1,0 +1,29 @@
+# PR de quem não é colaborador: agradece e fecha sozinho. No Rito, o código entra pelos colaboradores, depois de
+# testado (veja o README, "Bugs e PRs"). O PR fechado continua visível para a galera analisar.
+# Seguro com pull_request_target: não baixa nem roda nada do PR; só comenta e fecha com o token do próprio repositório.
+name: PR de fora
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  agradecer:
+    if: ${{ !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Agradecer e fechar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          MENSAGEM: |
+            Valeu demais pela contribuição! 🙏
+
+            A galera do Rito vai analisar e testar com calma, e te dá um retorno aqui.
+
+            Este repositório não recebe PR direto: o código entra pelos colaboradores, depois de testado. Por isso este PR fecha sozinho, mas continua aqui para a gente ler. Se a ideia entrar, você leva o crédito no README.
+        run: gh pr close "$PR" --repo "$REPO" --comment "$MENSAGEM"
