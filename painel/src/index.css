@@ -251,6 +251,10 @@ html.tema-escuro .sl-palco {
 @media (max-width: 900px) {
   .sl-bancada-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 540px) {
+  .sl-bancada-grade { grid-template-columns: 1fr; }
+  .sl-interno-base .sl-interno-nota { white-space: normal; }
+}
 .sl-interno {
   background: var(--sl-interno);
   border-radius: 22px;
@@ -1695,7 +1699,9 @@ html.tema-escuro main .bg-indigo-50 { background-color: rgba(160, 170, 255, 0.14
 html.tema-escuro main .text-indigo-700 { color: #c3c9ff; }
 html.tema-escuro main .bg-\[\#1c2026\],
 html.tema-escuro main .bg-\[\#17191e\] { background-color: #f1efeb; color: #16181d; }
-html.tema-escuro main .bg-\[\#1c2026\] .text-white\/75 { color: rgba(22, 24, 29, 0.7); }
+html.tema-escuro main .bg-\[\#1c2026\] .text-white\/75,
+html.tema-escuro main .bg-\[\#1c2026\] .text-white\/70,
+html.tema-escuro main .bg-\[\#1c2026\] .text-white\/60 { color: rgba(22, 24, 29, 0.7); }
 html.tema-escuro main .bg-\[\#1c2026\] .text-white,
 html.tema-escuro main .bg-\[\#17191e\] .text-white { color: inherit; }
 html.tema-escuro main .hover\:bg-neutral-800:hover { background-color: #ffffff; }

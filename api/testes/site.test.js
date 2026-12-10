@@ -145,3 +145,44 @@ test('site: responsável preenche textos e fotos; a landing lê pela rota públi
   // tirar a foto
   assert.deepEqual((await A('DELETE', '/api/site/fotos/foto-5', {})).corpo.fotos, {});
 });
+
+test('landing/pagina.js preserva ?conta=ID entre páginas e ignora ?conta= inválido', async () => {
+  const fs = await import('node:fs/promises');
+  const vm = await import('node:vm');
+  const codigo = await fs.readFile(path.join(AQUI, '..', '..', 'landing', 'pagina.js'), 'utf8');
+
+  function rodar(search) {
+    const links = [
+      { href: 'privacidade.html', getAttribute: function () { return this.href; }, setAttribute: function (_k, v) { this.href = v; } },
+      { href: 'index.html#contato', getAttribute: function () { return this.href; }, setAttribute: function (_k, v) { this.href = v; } },
+      { href: 'https://x.com/exemplo', getAttribute: function () { return this.href; }, setAttribute: function (_k, v) { this.href = v; } },
+    ];
+    const windowObj = {
+      RITO_LANDING: { contaId: null, apiUrl: 'http://127.0.0.1:3000' },
+      location: { search, origin: 'http://127.0.0.1:5173' },
+      URLSearchParams,
+      matchMedia: () => ({ matches: true }),
+      IntersectionObserver: class { observe() {} unobserve() {} },
+      fetch: async () => ({ ok: false }),
+      addEventListener: () => {},
+      requestAnimationFrame: () => {},
+      document: {
+        documentElement: { style: { setProperty: () => {} } },
+        querySelector: () => null,
+        querySelectorAll: (sel) => (sel === 'a[href]' ? links : []),
+        getElementById: () => null,
+      },
+    };
+    windowObj.window = windowObj;
+    vm.runInNewContext(codigo, { ...windowObj, scrollY: 0, innerHeight: 800, innerWidth: 1200, getComputedStyle: () => ({ paddingLeft: '0' }) });
+    return { cfg: windowObj.RITO_LANDING, links: links.map((l) => l.href) };
+  }
+
+  const valido = rodar('?conta=42');
+  assert.equal(valido.cfg.contaId, 42);
+  assert.deepEqual(valido.links, ['privacidade.html?conta=42', 'index.html?conta=42#contato', 'https://x.com/exemplo']);
+
+  const invalido = rodar('?conta=abc');
+  assert.equal(invalido.cfg.contaId, null);
+  assert.deepEqual(invalido.links, ['privacidade.html', 'index.html#contato', 'https://x.com/exemplo']);
+});

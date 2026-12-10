@@ -166,7 +166,7 @@ function Modal({ titulo, onFechar, children }: { titulo: string; onFechar: () =>
       <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-[26px] bg-white p-6 shadow-xl border border-black/10 space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-semibold text-[#1c2026]">{titulo}</h3>
-          <button type="button" onClick={onFechar} className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer">
+          <button type="button" onClick={onFechar} aria-label="Fechar" className="p-1.5 rounded-full hover:bg-neutral-100 cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>

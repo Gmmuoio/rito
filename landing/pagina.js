@@ -75,9 +75,19 @@
   // Textos e fotos preenchidos no painel (Configurações › Site): GET /api/publico/site/:conta.
   // ?conta=ID no endereço (a landing servida junto com o painel) ou contaId + apiUrl em config.js.
   const contaNaUrl = new URLSearchParams(location.search).get('conta');
-  const contaSite = /^\d{1,9}$/.test(String(contaNaUrl || '')) ? contaNaUrl : cfg?.contaId;
-  const baseSite = contaNaUrl ? '' : String(cfg?.apiUrl || '').replace(/\/+$/, '');
-  if (cfg && contaNaUrl) { cfg.contaId = Number(contaNaUrl); cfg.apiUrl = location.origin; }
+  const contaValidaUrl = /^\d{1,9}$/.test(String(contaNaUrl || '')) ? contaNaUrl : null;
+  const contaSite = contaValidaUrl || cfg?.contaId;
+  const baseSite = contaValidaUrl ? '' : String(cfg?.apiUrl || '').replace(/\/+$/, '');
+  if (cfg && contaValidaUrl) { cfg.contaId = Number(contaValidaUrl); cfg.apiUrl = location.origin; }
+  if (contaValidaUrl) {
+    document.querySelectorAll('a[href]').forEach((a) => {
+      const href = a.getAttribute('href') || '';
+      if (/^(index\.html|privacidade\.html)(#.*)?$/.test(href)) {
+        const [arq, hash] = href.split('#');
+        a.setAttribute('href', `${arq}?conta=${encodeURIComponent(contaValidaUrl)}${hash ? `#${hash}` : ''}`);
+      }
+    });
+  }
   if (contaSite) {
     fetch(`${baseSite}/api/publico/site/${encodeURIComponent(String(contaSite))}`)
       .then((r) => (r.ok ? r.json() : null))

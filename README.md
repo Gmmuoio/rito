@@ -71,6 +71,7 @@ HTTPS, siga o **[INSTALAR.md](./INSTALAR.md)**.
 
 ## Atualizações
 
+- **10/12/2026 · Melhorias de leitura, celular e site do escritório.** Corrige contraste da bolha de resposta do WhatsApp no modo noturno, sobreposição do cartão de audiências do Radar no celular, acessibilidade do modal da Agenda e preservação de `?conta=` na política de privacidade da landing. Feito por [@lucashfelix47](https://x.com/lucashfelix47).
 - **10/12/2026 · Assistente Virtual no WhatsApp.** Atende quem ainda não é cliente: lê e entende cada mensagem antes de
   responder, nunca pergunta o que a pessoa já contou, pede os documentos do caso, classifica o contato e marca a reunião
   inicial. Não fala de preço nem opina sobre o caso, e passa para a equipe na hora em caso de urgência (agressão, prisão,
@@ -279,7 +280,7 @@ no X, em 06/12/2026, e foi construído pela comunidade.
 
 - [@mastof](https://github.com/mastof): a API do Rito (Radar, DataJud, DJEN, WhatsApp e equipe) e o Assistente Virtual.
 - [@lucashfelix47](https://x.com/lucashfelix47) ([GitHub](https://github.com/lucashfelix47-cyber)): clientes com CPF/CNPJ
-  validados, ficha completa, filtros, correções no painel e o guia de 5 minutos.
+  validados, ficha completa, filtros, correções no painel (modo noturno, celular, acessibilidade e landing) e o guia de 5 minutos.
 - [@euyuriadriel](https://x.com/euyuriadriel) ([GitHub](https://github.com/xCONEx)): o backup cifrado com restauração testada.
 - [@luizhfr9](https://x.com/luizhfr9) ([GitHub](https://github.com/lzrbraeth-afk)): a API de faturamento: casos, cobrança,
   horas e fatura.
