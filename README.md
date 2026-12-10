@@ -5,6 +5,13 @@
 <p align="center"><b>O sistema aberto para escritórios de advocacia.</b><br>
 Prazos, processos, clientes, WhatsApp, agenda e financeiro num lugar só, com o site do escritório junto.</p>
 
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-1c2026" alt="Licença MIT"></a>
+  <img src="https://img.shields.io/badge/Node.js-24%2B-1c2026" alt="Node.js 24+">
+  <img src="https://img.shields.io/badge/testes-307%20passando-2e7d5b" alt="307 testes passando">
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-bem--vindos-1c2026" alt="PRs bem-vindos"></a>
+</p>
+
 <p align="center"><img src="painel/previas/01-radar.jpg" width="900" alt="Radar do Rito"></p>
 
 O Rito nasceu de um desafio lançado no X: um sprint de 48 horas, em grupo e em público.
@@ -55,6 +62,8 @@ está em [`painel/README.md`](painel/README.md).
 
 ## Quem fez o Rito
 
+O desafio foi lançado por [@mongarde_](https://x.com/mongarde_) no X, e o sistema saiu das mãos dessa galera:
+
 [@ulyssesvercosa](https://x.com/ulyssesvercosa) ·
 [@_Anderson_kl](https://x.com/_Anderson_kl) ·
 [@FelipeMolenda](https://x.com/FelipeMolenda) ·
@@ -65,15 +74,42 @@ está em [`painel/README.md`](painel/README.md).
 [@luizhfr9](https://x.com/luizhfr9) ·
 [@alcymarjunior](https://x.com/alcymarjunior)
 
-Criado por [@mongarde_](https://x.com/mongarde_). Quer mais projetos como esse? Me siga no X.
+Código no GitHub:
+
+<p>
+  <a href="https://github.com/matheusmongarde"><img src="https://github.com/matheusmongarde.png?size=96" width="48" alt="matheusmongarde"></a>
+  <a href="https://github.com/mastof"><img src="https://github.com/mastof.png?size=96" width="48" alt="mastof"></a>
+  <a href="https://github.com/lucashfelix47-cyber"><img src="https://github.com/lucashfelix47-cyber.png?size=96" width="48" alt="lucashfelix47-cyber"></a>
+  <a href="https://github.com/xCONEx"><img src="https://github.com/xCONEx.png?size=96" width="48" alt="xCONEx"></a>
+  <a href="https://github.com/lzrbraeth-afk"><img src="https://github.com/lzrbraeth-afk.png?size=96" width="48" alt="lzrbraeth-afk"></a>
+  <a href="https://github.com/antoniomonteirojr"><img src="https://github.com/antoniomonteirojr.png?size=96" width="48" alt="antoniomonteirojr"></a>
+</p>
+
+Dentro do painel, a página **Pedágio** lista essa galera com o botão de seguir: o Rito é de graça, o pedágio é seguir quem fez.
+Quer mais projetos como esse? Siga [@mongarde_](https://x.com/mongarde_) no X.
 
 Projetos, APIs, fontes e fotos usados estão em [CREDITOS.md](CREDITOS.md).
 
-## Contribuir e segurança
+## Contribuir
 
-Quer ajudar? Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Achou uma falha de segurança? Não abra issue pública:
-siga o [SECURITY.md](SECURITY.md). Combinados de convivência em [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
+O Rito é feito em público e qualquer pessoa pode ajudar, programando ou não.
+
+- **Achou um bug?** Abra uma issue com o passo a passo para repetir, o que esperava e o que aconteceu (print ajuda).
+- **Tem uma ideia?** Abra uma issue contando o problema do escritório que ela resolve. Ideia de advogado vale ouro.
+- **Quer programar?** Escolha uma issue, comente que vai pegar e mande o PR. O caminho completo está no
+  [CONTRIBUTING.md](CONTRIBUTING.md): como rodar, as regras da casa e o que conferir antes do PR.
+
+Quem tem PR aceito entra na lista de quem fez o Rito, aqui e no Pedágio do painel.
+
+Achou uma falha de segurança? **Não abra issue pública**: siga o [SECURITY.md](SECURITY.md).
+Combinados de convivência em [CODIGO-DE-CONDUTA.md](CODIGO-DE-CONDUTA.md).
 
 ## Licença
 
-[MIT](LICENSE): pode usar, copiar, modificar e distribuir, inclusive comercialmente, mantendo o aviso de copyright.
+O Rito é software livre, sob a [licença MIT](LICENSE).
+
+- **Pode:** usar no seu escritório, instalar para clientes, modificar, vender serviço em cima e redistribuir, de graça e sem pedir.
+- **Precisa:** manter o aviso de copyright e o texto da licença nas cópias e versões modificadas.
+- **Sem garantia:** o software vem como está. Quem instala responde pelo próprio uso, inclusive pelos dados dos clientes (LGPD).
+
+As bibliotecas, APIs, fontes e fotos usadas têm licenças próprias, listadas em [CREDITOS.md](CREDITOS.md).
