@@ -404,10 +404,10 @@ export async function rotasSecretaria(req, caminho, corpo, u, params) {
     const de = dataDoParametro(params.get('de'), new Date(Date.now() - 86400000), 'de');
     const ate = dataDoParametro(params.get('ate'), new Date(Date.now() + 60 * 86400000), 'ate');
     const cliente = inteiro(params.get('cliente'), { campo: 'cliente' });
-    const lista = await linhas(`SELECT c.*, cl.nome AS cliente_nome, cl.whatsapp_autorizado, p.numero_cnj,
+    const lista = await linhas(`SELECT c.*, COALESCE(cl.nome, ld.nome, 'Novo contato') AS cliente_nome, cl.whatsapp_autorizado, p.numero_cnj,
         (SELECT situacao FROM wa_fila f WHERE f.compromisso_id = c.id AND f.situacao <> 'cancelada' ORDER BY f.id DESC LIMIT 1) AS lembrete
-      FROM compromissos c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN processos p ON p.id = c.processo_id
-      WHERE c.inicio BETWEEN $1 AND $2 AND ($3::int IS NULL OR c.cliente_id = $3) ORDER BY c.inicio LIMIT 300`, [de.toISOString(), ate.toISOString(), cliente]);
+      FROM compromissos c LEFT JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN leads ld ON ld.id = c.lead_id LEFT JOIN processos p ON p.id = c.processo_id
+      WHERE (c.cliente_id IS NOT NULL OR c.lead_id IS NOT NULL) AND c.inicio BETWEEN $1 AND $2 AND ($3::int IS NULL OR c.cliente_id = $3) ORDER BY c.inicio LIMIT 300`, [de.toISOString(), ate.toISOString(), cliente]);
     const fuso = await fusoDoEscritorio();
     return [200, { compromissos: lista.map((c) => apresentarComp(c, fuso)) }];
   }

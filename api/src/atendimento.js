@@ -2,7 +2,9 @@
 //
 // Regras (Provimento OAB 205/2021, Código de Ética e LGPD):
 //   • Número que não é de cliente → vira LEAD (aparece no Radar) e recebe só uma mensagem fixa, sem IA, no máximo
-//     1 vez a cada 24 h. A IA nunca conversa com quem não é cliente.
+//     1 vez a cada 24 h. Exceção: o assistente de atendimento (src/triagem.js, ligado por padrão; o
+//     escritório pode desligar) — ele acolhe, faz a triagem sem falar de preço nem opinar sobre o caso e marca a reunião; a equipe
+//     assume quando quiser (e sempre nos casos urgentes).
 //   • Cliente → menu de secretária: 1 andamento do processo (só os processos liberados: a configuração do escritório
 //     diz se TODOS os clientes podem consultar, NENHUM, ou só ALGUNS, que o advogado libera processo por processo),
 //     2 falar com a equipe, 3 próximos compromissos. Qualquer outra pergunta (dúvida jurídica, valores, chances) vai
@@ -19,6 +21,7 @@ import { gravarArquivo } from './wa-midia.js';
 import { lerConfig, tratarRespostaLembrete, processosConsultaveis, agendaDoCliente, foraDoExpediente, expedienteTexto, preencher, definirEnvio } from './secretaria.js';
 import { resumoParaCliente, RODAPE } from './resumo.js';
 import { ehJuridico, veTodosProcessos } from './auth.js';
+import { atenderNovoContato, iaDoAssistente } from './triagem.js';
 
 // ---------- o que cada pessoa da equipe lê na conversa ----------
 // Resumo de processo enviado ao cliente (pela IA/modelo, ou pelo advogado na tela do processo: resumo_processo) só para
@@ -181,6 +184,8 @@ export async function receber(contaId, { jid, numero = null, nome = null, texto,
     const { conv, cliente } = reg;
     const cfg = await lerConfig();
     if (!cliente) {
+      const triagem = await assistenteDeAtendimento(contaId, conv, texto, { fetchFn });
+      if (triagem) return { lead_id: reg.lead.lead_id, ...triagem };
       if (!reg.lead.avisar) return { acao: 'lead', lead_id: reg.lead.lead_id };
       const fora = foraDoExpediente(cfg) ? ` ${preencher(cfg.modelos.fora_expediente, { expediente: expedienteTexto(cfg) })}` : '';
       return { acao: 'lead', lead_id: reg.lead.lead_id, resposta: await responder(contaId, conv, AVISO_LEAD(await nomeEscritorio()) + fora, { autor: 'sistema' }) };
@@ -254,6 +259,31 @@ async function enviarResumos(contaId, conv, cliente, processos, { fetchFn } = {}
   return { fonte, resposta: await responder(contaId, conv, texto, { autor: fonte }) };
 }
 
+// Assistente de atendimento (src/triagem.js), se o escritório ligou. null = desligado (segue a mensagem fixa).
+// Fica quieto quando a equipe assumiu ou respondeu há pouco, e respeita o teto de respostas automáticas por hora.
+async function assistenteDeAtendimento(contaId, conv, texto, { fetchFn } = {}) {
+  const pausado = conv.ia_pausada || (conv.pausado_ate && new Date(conv.pausado_ate) > new Date());
+  const desligado = (await linha('SELECT ia_ligada FROM wa_conexoes'))?.ia_ligada === false;
+  // ligado por padrão: só fica de fora quando o escritório desligou (dados.ativo = false)
+  const ligado = (await linha("SELECT (dados->>'ativo')::boolean AS ativo FROM triagem_config"))?.ativo !== false;
+  if (!ligado) return null;
+  if (pausado || desligado) {
+    await query('UPDATE wa_conversas SET com_assistente = false WHERE id = $1', [conv.id]);
+    await paraEquipe(conv.id);
+    return { acao: 'equipe', motivo: conv.ia_pausada ? 'equipe assumiu a conversa' : pausado ? 'a equipe respondeu há pouco' : 'assistente desligado' };
+  }
+  if ((await automaticasNaHora(conv.id)).todas >= limiteAutomaticasHora()) {
+    await paraEquipe(conv.id);
+    return { acao: 'equipe', motivo: 'limite de respostas automáticas por hora' };
+  }
+  const ia = await iaDoAssistente({ nomes: [conv.nome].filter(Boolean), fetchFn }).catch(() => null);
+  return atenderNovoContato(conv, texto, {
+    escritorio: await nomeEscritorio(), ia,
+    responder: (m) => responder(contaId, conv, m, { autor: 'sistema' }),
+    paraEquipe,
+  });
+}
+
 const AVISO_LEAD = (escritorio) => `Olá! Recebemos sua mensagem no ${escritorio}. Uma pessoa da equipe vai responder por aqui assim que possível.`;
 
 // lead do número desconhecido (dentro da transação do receber, com a conversa travada). avisar: a mensagem fixa sai
@@ -311,7 +341,7 @@ export async function respostaMidiaDaEquipe(contaId, conversaId, midia, usuarioI
 async function depoisDaEquipeResponder(conv, usuarioId) {
   const { pausa_horas: horas } = await lerConfig();
   // quem responde uma conversa sem responsável fica com ela
-  await query(`UPDATE wa_conversas SET aguardando_equipe_desde = NULL, pausado_ate = now() + make_interval(hours => $2),
+  await query(`UPDATE wa_conversas SET aguardando_equipe_desde = NULL, com_assistente = false, pausado_ate = now() + make_interval(hours => $2),
     responsavel_desde = CASE WHEN responsavel_id IS NULL AND $3::int IS NOT NULL THEN now() ELSE responsavel_desde END,
     responsavel_id = COALESCE(responsavel_id, $3::int) WHERE id = $1`, [conv.id, horas, usuarioId]);
   if (conv.lead_id) await query(`UPDATE leads SET ultima_resposta_em = now(), situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END WHERE id = $1`, [conv.lead_id]);
@@ -325,7 +355,7 @@ export async function respostaDaEquipe(contaId, conversaId, texto, usuarioId) {
   if (!m.erro) {
     const { pausa_horas: horas } = await lerConfig();
     // quem responde uma conversa sem responsável fica com ela
-    await query(`UPDATE wa_conversas SET aguardando_equipe_desde = NULL, pausado_ate = now() + make_interval(hours => $2),
+    await query(`UPDATE wa_conversas SET aguardando_equipe_desde = NULL, com_assistente = false, pausado_ate = now() + make_interval(hours => $2),
       responsavel_desde = CASE WHEN responsavel_id IS NULL AND $3::int IS NOT NULL THEN now() ELSE responsavel_desde END,
       responsavel_id = COALESCE(responsavel_id, $3::int) WHERE id = $1`, [conv.id, horas, usuarioId]);
     if (conv.lead_id) await query(`UPDATE leads SET ultima_resposta_em = now(), situacao = CASE WHEN situacao = 'novo' THEN 'em_atendimento' ELSE situacao END WHERE id = $1`, [conv.lead_id]);

@@ -804,6 +804,8 @@ test('WhatsApp: login por QR (status → QR → escaneou → conectado → sair)
 });
 
 test('WhatsApp: número desconhecido vira lead e recebe só a mensagem fixa (sem IA)', async () => {
+  // o assistente de atendimento (src/triagem.js) vem ligado; este teste confere o caminho com ele desligado
+  assert.equal((await A('PUT', '/api/whatsapp/assistente', { ativo: false })).status, 200);
   const antes = ollama.chamadas;
   let r = await zap(A, '21999990001', 'Boa tarde, fui demitido e quero entrar com ação', 'Fulano Exemplo');
   assert.equal(r.status, 200, JSON.stringify(r.corpo));

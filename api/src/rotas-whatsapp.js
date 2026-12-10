@@ -167,7 +167,7 @@ export async function rotasWhatsapp(req, caminho, corpo, u, params) {
     // { ligado: false } = a equipe assume; { ligado: true } = o assistente volta a responder
     const ligado = booleano(corpo.ligado);
     if (ligado === null) falha(400, 'Envie { "ligado": true|false }.');
-    const c = await linha(`UPDATE wa_conversas SET ia_pausada = $2, aguardando_equipe_desde = CASE WHEN $2 THEN aguardando_equipe_desde ELSE NULL END
+    const c = await linha(`UPDATE wa_conversas SET ia_pausada = $2, com_assistente = CASE WHEN $2 THEN false ELSE com_assistente END, aguardando_equipe_desde = CASE WHEN $2 THEN aguardando_equipe_desde ELSE NULL END
       WHERE id = $1 RETURNING id, ia_pausada`, [Number(r[1]), !ligado]);
     if (!c) falha(404, 'Conversa não encontrada.');
     return [200, { conversa: c }];

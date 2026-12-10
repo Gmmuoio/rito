@@ -47,7 +47,7 @@ import {
 } from '../lib/api-atendimento';
 import { iniciais, tomAvatar } from '../lib/format';
 
-type FiltroVista = 'aguardando' | 'minhas' | 'abertas' | 'resolvidas';
+type FiltroVista = 'aguardando' | 'minhas' | 'abertas' | 'resolvidas' | 'assistente';
 
 // paleta travada: grafite e tons terrosos discretos (nada de roxo, rosa ou azul vivo)
 const CORES_SETOR = ['#17191e', '#5d6068', '#2f8a62', '#b8323f', '#8a6d3b', '#4a5560'];
@@ -125,7 +125,7 @@ export function PaginaAtendimentoWhatsapp({
   embutido?: boolean;
 }) {
   const [conversas, setConversas] = useState<WaConversaInbox[]>([]);
-  const [contadores, setContadores] = useState({ abertas: 0, aguardando: 0, minhas: 0, resolvidas: 0 });
+  const [contadores, setContadores] = useState<{ abertas: number; aguardando: number; minhas: number; resolvidas: number; assistente?: number }>({ abertas: 0, aguardando: 0, minhas: 0, resolvidas: 0, assistente: 0 });
   const [setores, setSetores] = useState<WaSetor[]>([]);
   const [equipe, setEquipe] = useState<Array<{ id: number; nome: string; papel: string }>>([]);
   const [conexao, setConexao] = useState<WaConexaoResumo | null>(null);
@@ -276,7 +276,11 @@ export function PaginaAtendimentoWhatsapp({
     return conversas.filter((c) => {
       if (vista === 'resolvidas') {
         if (c.status !== 'resolvida') return false;
+      } else if (vista === 'assistente') {
+        // conversas que o assistente de atendimento está conduzindo (mesmo número, fora das filas da equipe)
+        if (!c.com_assistente || c.status === 'resolvida') return false;
       } else {
+        if (c.com_assistente) return false;
         if (c.status === 'resolvida') return false;
         if (vista === 'aguardando' && !c.aguardando_equipe_desde && c.vez !== 'escritorio') return false;
         if (vista === 'minhas' && c.responsavel_id !== sessao.usuario.id) return false;
@@ -560,7 +564,7 @@ export function PaginaAtendimentoWhatsapp({
           Todos os setores ({contadores.abertas})
         </button>
         {setores.map((s) => {
-          const qtd = conversas.filter((c) => c.status !== 'resolvida' && c.setor_id === s.id).length;
+          const qtd = conversas.filter((c) => c.status !== 'resolvida' && !c.com_assistente && c.setor_id === s.id).length;
           const ativo = setorFiltro === s.id;
           return (
             <button
@@ -689,12 +693,13 @@ export function PaginaAtendimentoWhatsapp({
         {/* Coluna esquerda */}
         <section className="rounded-[22px] bg-[var(--sl-interno)] flex flex-col overflow-hidden min-h-0">
           <div className="p-3.5 border-b border-black/[0.06] space-y-2.5">
-            <div className="grid grid-cols-4 gap-1 bg-[#f6f5f2] p-1 rounded-2xl text-[11px] font-medium">
+            <div className="grid grid-cols-5 gap-1 bg-[#f6f5f2] p-1 rounded-2xl text-[11px] font-medium">
               {([
                 ['aguardando', `Fila (${contadores.aguardando})`],
                 ['minhas', `Meus (${contadores.minhas})`],
                 ['abertas', `Abertas (${contadores.abertas})`],
                 ['resolvidas', `Fim (${contadores.resolvidas})`],
+                ['assistente', `Assistente (${contadores.assistente ?? 0})`],
               ] as const).map(([id, rotulo]) => (
                 <button
                   key={id}
@@ -786,7 +791,11 @@ export function PaginaAtendimentoWhatsapp({
                             Sua vez · {textoEspera(c.aguardando_equipe_desde || c.ultima_entrada_em)}
                           </span>
                         )}
-                        {c.ia_pausada ? (
+                        {c.com_assistente ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 text-emerald-800 px-2 py-0.5 text-[10px]">
+                            <Bot className="w-2.5 h-2.5" /> Assistente
+                          </span>
+                        ) : c.ia_pausada ? (
                           <span className="rounded-full bg-neutral-100 text-neutral-600 px-2 py-0.5 text-[10px]">
                             Humano
                           </span>

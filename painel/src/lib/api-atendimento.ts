@@ -30,6 +30,8 @@ export interface WaConversaInbox {
   whatsapp_autorizado?: boolean;
   lead_id: number | null;
   ia_pausada: boolean;
+  /** o assistente de atendimento está conduzindo (fora das filas da equipe) */
+  com_assistente?: boolean;
   aguardando_equipe_desde: string | null;
   ultima_entrada_em: string | null;
   ultima_saida_em: string | null;
@@ -154,7 +156,7 @@ export const atendimentoWhatsappApi = {
   inbox: () =>
     api<{
       conversas: WaConversaInbox[];
-      contadores: { abertas: number; aguardando: number; minhas: number; resolvidas: number };
+      contadores: { abertas: number; aguardando: number; minhas: number; resolvidas: number; assistente?: number };
       setores: WaSetor[];
       equipe: Array<{ id: number; nome: string; papel: string }>;
       conexao: WaConexaoResumo;

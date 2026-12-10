@@ -51,6 +51,7 @@ export type SecaoDestino =
   | 'intimacoes'
   | 'agenda'
   | 'whatsapp'
+  | 'assistente'
   | 'atendimento-whatsapp'
   | 'conexoes'
   | 'configuracoes'

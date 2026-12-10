@@ -31,6 +31,7 @@ import {
   Wallet,
   X,
   Megaphone,
+  Bot,
   UserPlus,
   BadgeCheck,
   MessagesSquare,
@@ -52,6 +53,7 @@ import { PaginaProcessos } from './pages/Processos';
 import { PaginaPecas } from './pages/Pecas';
 import { PaginaIntimacoes } from './pages/Intimacoes';
 import { PaginaAgenda } from './pages/Agenda';
+import { PaginaAssistente } from './pages/Assistente';
 import { EVENTO_CONFIG_WHATSAPP, PaginaWhatsApp, type AbaWhatsApp } from './pages/WhatsApp';
 import { PaginaConfiguracoes } from './pages/Configuracoes';
 import { PaginaEquipeArea } from './pages/EquipeArea';
@@ -97,6 +99,7 @@ const veFinanceiro = (s: SessaoRito) => s.permissoes.admin || podeFaturar(s);
 const MENU: ItemMenu[] = [
   { id: 'radar', rotulo: 'Radar', grupo: 'atendimento', icone: Radar, visivel: () => true },
   { id: 'whatsapp', rotulo: 'WhatsApp', grupo: 'atendimento', icone: MessageCircle, visivel: () => true },
+  { id: 'assistente', rotulo: 'Assistente', grupo: 'atendimento', icone: Bot, visivel: () => true },
   { id: 'agenda', rotulo: 'Agenda', grupo: 'atendimento', icone: CalendarDays, visivel: () => true },
   { id: 'clientes', rotulo: 'Clientes', grupo: 'atendimento', icone: Users, visivel: () => true },
   { id: 'contatos', rotulo: 'Contatos', grupo: 'atendimento', icone: UserPlus, visivel: () => true },
@@ -131,7 +134,7 @@ const MENU: ItemMenu[] = [
 // cargo (Recepcionista, Estagiário...): cada tela pertence a um módulo; sem "ver" no módulo, a tela some do menu e
 // da busca ⌘K (a API recusa de qualquer jeito: api/src/cargos.js). Configurações fica sempre (tem "Minha conta").
 const MODULO_DA_TELA: Partial<Record<SecaoDestino, ModuloCargo>> = {
-  radar: 'radar', whatsapp: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
+  radar: 'radar', whatsapp: 'whatsapp', assistente: 'whatsapp', 'atendimento-whatsapp': 'whatsapp', agenda: 'agenda',
   clientes: 'clientes', contatos: 'clientes', campanhas: 'clientes', documentos: 'documentos',
   processos: 'processos', prazos: 'processos', intimacoes: 'intimacoes', pecas: 'pecas', peticoes: 'pecas', jurisprudencia: 'pecas',
   financeiro: 'financeiro', honorarios: 'financeiro', horas: 'financeiro', despesas: 'financeiro', faturamento: 'financeiro',
@@ -998,6 +1001,7 @@ export function App() {
               {secao === 'agenda' && <PaginaAgenda sessao={sessao} buscaGlobal={busca} />}
               {secao === 'jurisprudencia' && sessao.permissoes.juridico && <Pagina><PaginaJurisprudencia sessao={sessao} /></Pagina>}
               
+              {secao === 'assistente' && <Pagina><PaginaAssistente sessao={sessao} /></Pagina>}
               {(secao === 'whatsapp' || secao === 'atendimento-whatsapp') && (
                 <PaginaWhatsApp sessao={sessao} onAtualizarResumo={atualizarResumo} />
               )}

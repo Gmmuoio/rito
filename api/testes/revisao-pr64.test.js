@@ -61,6 +61,8 @@ test('revisão #64: resumo escondido, token de API, coletor, limite, Meta e .doc
   const est = await req('POST', '/api/equipe', { cookie: dona, corpo: { nome: 'Eva Estagiária', email: 'eva@rev.test', papel: 'estagiario', acesso_processos: 'selecionados' } });
   assert.equal(est.status, 201, JSON.stringify(est.dados));
   const eva = (await req('POST', '/api/auth/entrar', { corpo: { email: 'eva@rev.test', senha: est.dados.senha_provisoria } })).cookie;
+  // o assistente de atendimento (src/triagem.js) vem ligado; este teste confere o caminho com ele desligado (fila da equipe)
+  assert.equal((await req('PUT', '/api/whatsapp/assistente', { cookie: dona, corpo: { ativo: false } })).status, 200);
   const conv = (await req('POST', '/api/whatsapp/inbox/simular', { cookie: dona, corpo: { numero: '11944443333', nome: 'Lia', texto: 'oi' } })).dados.conversa;
   await db.comConta(contaId, () => db.query(`INSERT INTO wa_mensagens (conversa_id, direcao, autor, texto) VALUES ($1, 'saida', 'modelo', 'Processo X: sentença de procedência')`, [conv.id]));
   const vistaEva = (await req('GET', `/api/whatsapp/inbox/${conv.id}`, { cookie: eva })).dados;

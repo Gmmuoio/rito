@@ -131,7 +131,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
       `WITH recentes AS (
          SELECT * FROM wa_conversas c ORDER BY GREATEST(c.ultima_entrada_em, c.ultima_saida_em, c.criado_em) DESC NULLS LAST LIMIT 200)
        SELECT c.id, c.jid, c.canal, c.numero, c.nome, c.cliente_id, cl.nome AS cliente_nome, cl.whatsapp_autorizado, c.lead_id,
-          c.ia_pausada, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
+          c.ia_pausada, c.com_assistente, c.aguardando_equipe_desde, c.ultima_entrada_em, c.ultima_saida_em,
           c.status, c.resolvida_em, c.setor_id, s.nome AS setor_nome, s.cor AS setor_cor,
           c.responsavel_id, resp.nome AS responsavel_nome, c.nao_lidas,
           c.numero_id, num.nome AS numero_nome, num.cor AS numero_cor,
@@ -154,11 +154,13 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
 
     // contadores sobre TODAS as conversas (a lista acima para em 200)
     const contadores = await linha(`SELECT
-        count(*) FILTER (WHERE c.status <> 'resolvida')::int AS abertas,
+        -- conversa com o assistente fica fora das filas da equipe (tem contador próprio)
+        count(*) FILTER (WHERE c.status <> 'resolvida' AND NOT c.com_assistente)::int AS abertas,
         -- "sua vez": a última mensagem é do contato, pelas datas que a conversa já guarda (sem buscar mensagem por conversa)
-        count(*) FILTER (WHERE c.status <> 'resolvida' AND (c.aguardando_equipe_desde IS NOT NULL
+        count(*) FILTER (WHERE c.status <> 'resolvida' AND NOT c.com_assistente AND (c.aguardando_equipe_desde IS NOT NULL
           OR c.ultima_entrada_em > COALESCE(c.ultima_saida_em, '-infinity'::timestamptz)))::int AS aguardando,
-        count(*) FILTER (WHERE c.status <> 'resolvida' AND c.responsavel_id = $1)::int AS minhas,
+        count(*) FILTER (WHERE c.status <> 'resolvida' AND NOT c.com_assistente AND c.responsavel_id = $1)::int AS minhas,
+        count(*) FILTER (WHERE c.status <> 'resolvida' AND c.com_assistente)::int AS assistente,
         count(*) FILTER (WHERE c.status = 'resolvida')::int AS resolvidas
       FROM wa_conversas c`, [u.id]);
 
@@ -265,7 +267,8 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     if (corpo.ia_pausada !== undefined) {
       const p = booleano(corpo.ia_pausada, false);
       vals.push(p);
-      sets.push(`ia_pausada = $${vals.length}`);
+      sets.push(`ia_pausada = ${vals.length}`);
+      if (p) sets.push('com_assistente = false'); // a equipe assumiu: sai do assistente
     }
     if (!sets.length) falha(400, 'Nada para alterar.');
     await query(`UPDATE wa_conversas SET ${sets.join(', ')} WHERE id = $1`, vals);
@@ -410,7 +413,7 @@ export async function rotasAtendimentoWhatsapp(req, caminho, corpo, u) {
     if (r[2] === 'puxar') {
       if (atual.responsavel_id === u.id) falha(409, 'A conversa já está com você.');
       // puxar pausa o assistente: quem puxou responde
-      const mudou = (await query(`UPDATE wa_conversas SET responsavel_id = $2, responsavel_desde = now(), ia_pausada = true, status = 'aberta', resolvida_em = NULL WHERE id = $1 AND responsavel_id IS NOT DISTINCT FROM $3`, [id, u.id, atual.responsavel_id])).rowCount;
+      const mudou = (await query(`UPDATE wa_conversas SET responsavel_id = $2, responsavel_desde = now(), ia_pausada = true, com_assistente = false, status = 'aberta', resolvida_em = NULL WHERE id = $1 AND responsavel_id IS NOT DISTINCT FROM $3`, [id, u.id, atual.responsavel_id])).rowCount;
       // condicional: dois atendentes puxando juntos, só um leva (o outro recebe 409 e vê com quem ficou)
       if (!mudou) falha(409, 'Outra pessoa acabou de mexer nesta conversa. Atualize e tente de novo.');
       nota = atual.responsavel_id ? `${u.nome} puxou a conversa (estava com ${atual.responsavel_nome || 'outra pessoa'}).` : `${u.nome} puxou a conversa.`;

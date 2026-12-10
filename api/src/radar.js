@@ -234,11 +234,11 @@ export async function montarRadar(u, { de = 'eu', dias = 7, tipos = TIPOS, agora
   }
 
   if (quer('compromisso')) {
-    const rs = await linhas(`SELECT c.id, c.tipo, c.inicio, c.situacao, c.remarcar_em, c.modalidade, c.cliente_id, cl.nome AS cliente_nome,
+    const rs = await linhas(`SELECT c.id, c.tipo, c.inicio, c.situacao, c.remarcar_em, c.modalidade, c.cliente_id, COALESCE(cl.nome, ld.nome, 'Novo contato') AS cliente_nome,
         c.processo_id, p.numero_cnj, c.responsavel_id, r.nome AS responsavel_nome
-      FROM compromissos c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN processos p ON p.id = c.processo_id
+      FROM compromissos c LEFT JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN leads ld ON ld.id = c.lead_id LEFT JOIN processos p ON p.id = c.processo_id
       LEFT JOIN usuarios r ON r.id = c.responsavel_id
-      WHERE (c.situacao = 'remarcar' OR (c.situacao = 'agendado' AND c.inicio BETWEEN now() AND now() + interval '24 hours'))
+      WHERE (c.cliente_id IS NOT NULL OR c.lead_id IS NOT NULL) AND (c.situacao = 'remarcar' OR (c.situacao = 'agendado' AND c.inicio BETWEEN now() AND now() + interval '24 hours'))
         ${filtroResp('c.responsavel_id')}
       ORDER BY c.inicio LIMIT ${limite}`, [u.id]);
     const ROT = { atendimento: 'Atendimento', audiencia: 'Audiência', pericia: 'Perícia', outro: 'Compromisso' };

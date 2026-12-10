@@ -348,7 +348,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
         WHERE id = $1 RETURNING *`, [id, u.id]) }];
     }
     if (r[2] === 'arquivar') {
-      await query(`UPDATE leads SET situacao = 'arquivado' WHERE id = $1`, [id]);
+      await query(`UPDATE leads SET situacao = 'arquivado', funil = 'perdido' WHERE id = $1`, [id]);
       return [200, { id, saiu_do_radar: true }];
     }
     if (r[2] === 'respondido') {
@@ -362,7 +362,7 @@ export async function rotasEscritorio(req, caminho, corpo, u, params) {
         const c = await linha(`INSERT INTO clientes (nome, telefone, email, observacoes, responsavel_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
           [texto(corpo.nome, { campo: 'o nome', max: 200 }) || l.nome || 'Cliente sem nome', l.telefone, l.email,
             l.mensagem ? `Primeiro contato (${l.origem}): ${l.mensagem}`.slice(0, 5000) : null, l.responsavel_id || u.id]);
-        await query(`UPDATE leads SET situacao = 'virou_cliente', cliente_id = $2, ultima_resposta_em = COALESCE(ultima_resposta_em, now()) WHERE id = $1`, [id, c.id]);
+        await query(`UPDATE leads SET situacao = 'virou_cliente', funil = 'cliente', cliente_id = $2, ultima_resposta_em = COALESCE(ultima_resposta_em, now()) WHERE id = $1`, [id, c.id]);
         return c;
       });
       return [201, { cliente: resultado, saiu_do_radar: true }];
